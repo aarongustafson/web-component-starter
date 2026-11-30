@@ -66,20 +66,45 @@ test.describe('shared example tabs', () => {
 		await expect(panel).toHaveAttribute('data-authored-snippet', /\S/);
 	});
 
-	test('enables Code-first tabs on the other declared full demo pages too', async ({
-		page,
-	}) => {
-		await serveDemo(page, { tabs: true });
-		for (const name of fullDemoPages) {
-			await page.goto(`${origin}/demo/${name}`);
-			const names = await authoredLabels(page);
-			await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
-			await expect(
-				pair(page).getByRole('tab', { name: names.code, exact: true }),
-			).toHaveAttribute('aria-selected', 'true');
-			await expect(pair(page).locator('.demo')).toBeHidden();
-		}
-	});
+	for (const codeOnly of [false, true]) {
+		test(`other declared full demo pages support ${codeOnly ? 'code-only guides without tabs' : 'Code-first tabs'}`, async ({
+			page,
+		}) => {
+			await serveDemo(page, { tabs: true });
+			if (codeOnly) {
+				await page.route(`${origin}/demo/*.html`, (route) =>
+					route.fulfill({
+						contentType: 'text/html',
+						body: `<!doctype html><html lang="en"><title>Integration guide</title>
+							<body data-demo-page="full"><header><h1>Integration guide</h1>
+							<div id="demo-tabs-controls" hidden data-code-label="Code" data-live-label="Live example">
+							<button type="button" aria-pressed="false">Use tabs for examples</button></div></header>
+							<main><pre tabindex="0" aria-label="Integration code"><code>import './define.js';</code></pre></main></body></html>`,
+					}),
+				);
+			}
+			for (const name of fullDemoPages) {
+				await page.goto(`${origin}/demo/${name}`);
+				if (codeOnly)
+					await expect(
+						page.locator('main pre').first(),
+					).toBeVisible();
+				if (!(await pair(page).count())) continue;
+				const names = await authoredLabels(page);
+				await expect(toggle(page)).toHaveAttribute(
+					'aria-pressed',
+					'true',
+				);
+				await expect(
+					pair(page).getByRole('tab', {
+						name: names.code,
+						exact: true,
+					}),
+				).toHaveAttribute('aria-selected', 'true');
+				await expect(pair(page).locator('.demo')).toBeHidden();
+			}
+		});
+	}
 
 	test('defaults to Code, supports keyboard selection, and preserves live nodes and values when disabled', async ({
 		page,

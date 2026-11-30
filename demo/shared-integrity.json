@@ -11,6 +11,6 @@
 	"test/demo-shared.test.js": "b5f43907a8fabb2a95aa78be14390ce2cfbc7eee0eb490ac049145882fa80bd0",
 	"scripts/check-demo-shared.js": "34848b90753ccd3307267a18495f948b7999c4698204a52e67ae5c02b1f760da",
 	"test/browser/demo-fixture.js": "bb5d3d8732111895535009e871dcb49625260e12eb2d101628abc7fa242cfc8c",
-	"test/browser/code-examples.spec.js": "a378cefec7a6a73aff38898ca8ebbe1b9021a7335cc539a44e689132603a344d",
+	"test/browser/code-examples.spec.js": "3610e53301f9a96fcc9fc14c713145c1eda6de90967eac3db4f49f7773641912",
 	"test/browser/demo-colors.spec.js": "da11e7f85d797ae4d15461c4567fdfd82ce2bc09457e87cef7e4dcd89e18b6d2"
 }
