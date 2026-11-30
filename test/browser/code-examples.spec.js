@@ -11,6 +11,11 @@ const root = new URL('../../', import.meta.url);
 const packageJSON = JSON.parse(
 	await readFile(new URL('package.json', root), 'utf8'),
 );
+const fullDemoPages = Object.entries(
+	JSON.parse(await readFile(new URL('demo/pages.json', root), 'utf8')),
+)
+	.filter(([name, type]) => type === 'full' && name !== 'index.html')
+	.map(([name]) => name);
 
 test.describe('shared example tabs', () => {
 	test.skip(
@@ -61,11 +66,11 @@ test.describe('shared example tabs', () => {
 		await expect(panel).toHaveAttribute('data-authored-snippet', /\S/);
 	});
 
-	test('enables Code-first tabs on the CDN example pages too', async ({
+	test('enables Code-first tabs on the other declared full demo pages too', async ({
 		page,
 	}) => {
 		await serveDemo(page, { tabs: true });
-		for (const name of ['esm.html', 'unpkg.html']) {
+		for (const name of fullDemoPages) {
 			await page.goto(`${origin}/demo/${name}`);
 			const names = await authoredLabels(page);
 			await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
