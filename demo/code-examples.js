@@ -207,7 +207,7 @@ async function enhanceTabs(controls, tabsStatus) {
 		}
 	}
 	try {
-		await import('https://cdn.jsdelivr.net/npm/@aarongustafson/tabbed-interface@3.1.0/define.js');
+		await import('https://cdn.jsdelivr.net/npm/@aarongustafson/tabbed-interface@3.2.0/define.js');
 	} finally {
 		initialInteractions.abort();
 	}

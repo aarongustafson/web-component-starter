@@ -192,7 +192,7 @@ public presentation part and CSS subgrid to retain the pair’s authored columns
 including intentionally stacked examples, without moving content.
 
 Declare `@aarongustafson/tabbed-interface` at the loader’s pinned version,
-currently `3.1.0`, as a development dependency. Shared browser fixtures serve
+currently `3.2.0`, as a development dependency. Shared browser fixtures serve
 that installed distribution instead of relying on the CDN. Their tabs tests
 run for adopters that declare this dependency; other demos retain the existing
 shared layout/highlighting checks without being forced to adopt the controls.

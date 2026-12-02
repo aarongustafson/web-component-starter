@@ -6,7 +6,7 @@ const root = new URL('../../', import.meta.url);
 const distribution = new URL('node_modules/microlighter/dist/', root);
 const cdn = 'https://cdn.jsdelivr.net/npm/microlighter@2.2.0/dist/';
 const tabsCDN =
-	'https://cdn.jsdelivr.net/npm/@aarongustafson/tabbed-interface@3.1.0/';
+	'https://cdn.jsdelivr.net/npm/@aarongustafson/tabbed-interface@3.2.0/';
 
 export async function expectPairLayout(pair, width) {
 	await expect(
