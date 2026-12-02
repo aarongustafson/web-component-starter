@@ -24,7 +24,7 @@ test.describe('shared example tabs', () => {
 	);
 	const origin = 'http://code-demo.test';
 	const cdn =
-		'https://cdn.jsdelivr.net/npm/@aarongustafson/tabbed-interface@3.1.0/';
+		'https://cdn.jsdelivr.net/npm/@aarongustafson/tabbed-interface@3.2.0/';
 	const toggle = (page) => page.locator('#demo-tabs-controls button');
 	const pair = (page) => page.locator('.code-demo-pair').first();
 	const authoredCode = (example) =>

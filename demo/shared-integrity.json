@@ -1,16 +1,16 @@
 {
 	".github/instructions/demo.instructions.md": "f5fe237b74884699e958d4d2825ab91656511406e6990cb4a6a63add10532ef9",
-	"demo/README.md": "22d0cd94feaa79d0daec8aa79c1b11ac771dcdd71d47d1850d82c22dd35bfeec",
+	"demo/README.md": "9404de82dd9ae5d796a05b5d72f693bad9ff5d4282b4c5a001a61cce14a0eab6",
 	"demo/shared-files.json": "91bc9fe00d714b68a16f8e401ddebb39753dd026d98016461a0d9170a3f3e3bb",
 	"demo/demo-shell.css": "392252b87ca1e9921dc3f4e9d6e8779c6247c856d991ad9af48d9b5df468cbcf",
-	"demo/code-examples.js": "d53031d534fa551c99cb0ec3040bb445bc62fa35f9ed736f63e4427514740220",
+	"demo/code-examples.js": "3b92e2d770faea0317232ca2f5b91890ede1a7c7930105661a0f3f8fb83b9937",
 	"test/demo-layout.test.js": "5a7afd9b8a12ab1676c23287fa1d129136c94cae5141e89f7bb61e26912863ad",
 	"test/demo-enhancement.test.js": "6d158dcf2ccfb0f301765e52fa09adee71c1c9a14810190de622876ad83357a2",
 	"test/demo-mark.test.js": "0cee4ecb1c7092bc8f8a82d7151824a56d9c9bef11af3e905974c90ec9bc8802",
 	"test/demo-ownership.test.js": "81008c477fc5bba2ba945ed4770d46176cf9d12d058061628638f0b6be39ae9e",
 	"test/demo-shared.test.js": "b5f43907a8fabb2a95aa78be14390ce2cfbc7eee0eb490ac049145882fa80bd0",
 	"scripts/check-demo-shared.js": "34848b90753ccd3307267a18495f948b7999c4698204a52e67ae5c02b1f760da",
-	"test/browser/demo-fixture.js": "bb5d3d8732111895535009e871dcb49625260e12eb2d101628abc7fa242cfc8c",
-	"test/browser/code-examples.spec.js": "3610e53301f9a96fcc9fc14c713145c1eda6de90967eac3db4f49f7773641912",
+	"test/browser/demo-fixture.js": "90acf7f9b8e710498ebf28d540edc5150a78953083ef3fdf7e2c104875b8947a",
+	"test/browser/code-examples.spec.js": "1c60dc0ec00ef02b79731575b66519871dbf5ac58bea2b70b3d1b0267e0e13b4",
 	"test/browser/demo-colors.spec.js": "da11e7f85d797ae4d15461c4567fdfd82ce2bc09457e87cef7e4dcd89e18b6d2"
 }
