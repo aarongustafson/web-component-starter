@@ -18,7 +18,14 @@ it('substitutes the generated element name in the retained styling guide', async
 		await mkdir(join(root, 'test'));
 		await mkdir(join(root, 'demo'));
 		await mkdir(join(root, '.github/instructions'), { recursive: true });
+		await mkdir(join(root, '.github/workflows'));
 		await mkdir(join(root, '.git'));
+		const retainedCiFiles = [
+			'.github/workflows/ci.yml',
+			'test/ci.test.js',
+			'playwright.config.js',
+			'package-lock.json',
+		];
 		for (const file of [
 			'scripts/setup.js',
 			'WEB-COMPONENTS-BEST-PRACTICES.md',
@@ -30,6 +37,7 @@ it('substitutes the generated element name in the retained styling guide', async
 			'demo/README.md',
 			'demo/shared-files.json',
 			'.github/instructions/demo.instructions.md',
+			...retainedCiFiles,
 		]) {
 			await copyFile(file, join(root, file));
 		}
@@ -100,6 +108,10 @@ require('node:module').syncBuiltinESMExports();
 		await expect(
 			readFile(join(root, 'test/setup-guide.test.js')),
 		).rejects.toMatchObject({ code: 'ENOENT' });
+		for (const file of retainedCiFiles)
+			expect(await readFile(join(root, file), 'utf8'), file).toBe(
+				await readFile(file, 'utf8'),
+			);
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}

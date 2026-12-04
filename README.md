@@ -145,6 +145,19 @@ Install Playwright’s browser engines before running browser tests:
 npx playwright install chromium firefox webkit
 ```
 
+Browser CI uses the official Playwright image rather than downloading browser
+engines and system packages on each run. Keep its version in
+`.github/workflows/ci.yml` aligned with the locked `@playwright/test`,
+`playwright`, and `playwright-core` versions when updating dependencies.
+`test/ci.test.js` checks that match and is retained after setup.
+
+CI runs the three engines with one worker and a 10-minute suite limit inside
+a 20-minute job, leaving time to upload failure evidence. Failed tests retain
+traces in `test-results/`; the `browser-failure-evidence` artifact is kept for
+seven days. Download it and use `npx playwright show-trace path/to/trace.zip`
+to inspect a trace. Traces can include page and network data, so review their
+contents before sharing.
+
 For demo structure, shared-file ownership, and validation, see
 [the demo editing guide](demo/README.md). Format only the files you intend to
 change when working on a scoped edit; `npm run format` covers the repository.
