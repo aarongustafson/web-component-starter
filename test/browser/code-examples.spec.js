@@ -70,25 +70,76 @@ test.describe('shared example tabs', () => {
 		test(`other declared full demo pages support ${codeOnly ? 'code-only guides without tabs' : 'Code-first tabs'}`, async ({
 			page,
 		}) => {
-			await serveDemo(page, { tabs: true });
-			if (codeOnly) {
-				await page.route(`${origin}/demo/*.html`, (route) =>
-					route.fulfill({
-						contentType: 'text/html',
-						body: `<!doctype html><html lang="en"><title>Integration guide</title>
-							<body data-demo-page="full"><header><h1>Integration guide</h1>
-							<div id="demo-tabs-controls" hidden data-code-label="Code" data-live-label="Live example">
-							<button type="button" aria-pressed="false">Use tabs for examples</button></div></header>
-							<main><pre tabindex="0" aria-label="Integration code"><code>import './define.js';</code></pre></main></body></html>`,
-					}),
-				);
-			}
+			await serveDemo(page, {
+				tabs: true,
+				transformHtml: codeOnly
+					? (html) =>
+							html.replace(
+								/(<main\b[^>]*>)([\s\S]*?)(<\/main>)/,
+								(match, opening, content, closing) => {
+									const status = content.match(
+										/<p\b[^>]*\bid=["']microlighter-status["'][^>]*>[\s\S]*?<\/p>/,
+									);
+									if (!status)
+										throw new Error(
+											'Missing authored code enhancement status.',
+										);
+									return `${opening}${status[0]}
+										<micro-lighter class="code-panel" language="javascript" controls="copy" data-label="JavaScript">
+										<pre tabindex="0" aria-label="Integration code"><code>const integration = "${'x'.repeat(240)}";</code></pre>
+										</micro-lighter>${closing}`;
+								},
+							)
+					: undefined,
+			});
 			for (const name of fullDemoPages) {
 				await page.goto(`${origin}/demo/${name}`);
-				if (codeOnly)
+				if (codeOnly) {
+					await expect(pair(page)).toHaveCount(0);
+					await expect(toggle(page)).toHaveAttribute(
+						'aria-pressed',
+						'true',
+					);
+					await expect(page.getByRole('tab')).toHaveCount(0);
+					await expect(
+						page.locator('#microlighter-status'),
+					).toHaveCount(1);
+					await expect(
+						page.locator('main micro-lighter').getByRole('button'),
+					).toBeVisible();
 					await expect(
 						page.locator('main pre').first(),
 					).toBeVisible();
+					await expect(
+						page.locator('#microlighter-status'),
+					).toBeEmpty();
+					await expect(
+						page.locator('#microlighter-status'),
+					).toBeHidden();
+					for (const width of [320, 1400]) {
+						await page.setViewportSize({ width, height: 900 });
+						await expect
+							.poll(() =>
+								page.evaluate(
+									() =>
+										document.documentElement.scrollWidth <=
+										innerWidth,
+								),
+							)
+							.toBe(true);
+						if (width === 320) {
+							expect(
+								await page
+									.locator('main pre')
+									.evaluate(
+										(element) =>
+											element.scrollWidth >
+											element.clientWidth,
+									),
+							).toBe(true);
+						}
+					}
+				}
 				if (!(await pair(page).count())) continue;
 				const names = await authoredLabels(page);
 				await expect(toggle(page)).toHaveAttribute(
