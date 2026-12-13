@@ -143,6 +143,19 @@ npm run lint
 npm run format
 ```
 
+Browser CI uses the official Playwright image rather than downloading browser
+engines and system packages on each run. Keep its version in
+`.github/workflows/ci.yml` aligned with the locked `@playwright/test`,
+`playwright`, and `playwright-core` versions when updating dependencies.
+`test/ci.test.js` checks that match.
+
+CI runs the three engines with one worker and a 10-minute suite limit inside
+a 20-minute job, leaving time to upload failure evidence. Failed tests retain
+traces in `test-results/`; the `browser-failure-evidence` artifact is kept for
+seven days. Download it and use `npx playwright show-trace path/to/trace.zip`
+to inspect a trace. Traces can include page and network data, so review their
+contents before sharing.
+
 Serve the demos over HTTP rather than opening `demo/index.html` directly:
 browsers restrict module loading from `file:` URLs. This package doesn’t include
 a preview-server command.

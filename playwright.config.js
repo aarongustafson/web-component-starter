@@ -7,6 +7,7 @@ export default defineConfig({
 	reporter: 'list',
 	use: {
 		viewport: { width: 1000, height: 800 },
+		trace: 'retain-on-failure',
 	},
 	projects: [
 		{ name: 'chromium', use: { ...devices['Desktop Chrome'] } },

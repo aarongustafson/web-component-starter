@@ -9,6 +9,10 @@
 	],
 	"author": "Aaron Gustafson <aaron@easy-designs.net> (https://www.aaron-gustafson.com/)",
 	"license": "MIT",
+	"funding": {
+		"type": "github",
+		"url": "https://github.com/sponsors/aarongustafson"
+	},
 	"homepage": "https://github.com/aarongustafson/COMPONENT-NAME#readme",
 	"repository": {
 		"type": "git",
