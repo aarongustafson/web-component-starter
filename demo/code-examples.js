@@ -171,9 +171,10 @@ async function enhanceTabs(controls, tabsStatus) {
 			const liveHeading = tabs?.querySelector(
 				':scope > [data-demo-tab="live"]',
 			);
-			const heading = pair.parentElement.querySelector(
-				':scope > h1, :scope > h2, :scope > h3, :scope > h4, :scope > h5, :scope > h6',
-			);
+			let heading = pair.previousElementSibling;
+			while (heading && !/^H[1-6]$/.test(heading.tagName)) {
+				heading = heading.previousElementSibling;
+			}
 			if (!code || !live || !heading || !codeHeading || !liveHeading) {
 				throw new Error(
 					'Demo tabs require a permanent host, authored headings, and a code/live pair.',

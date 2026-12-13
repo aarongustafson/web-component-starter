@@ -47,6 +47,43 @@ test.describe('shared example tabs', () => {
 		return authoredLabels(page);
 	}
 
+	test('names example groups from their own preceding headings', async ({
+		page,
+	}) => {
+		const titles = ['Inset configuration', 'Website appearance'];
+		await open(page, {
+			transformHtml: (html) =>
+				html.replace(
+					/(<main\b[^>]*>)/,
+					`$1
+				<section data-heading-fixture>
+				<h2>General section title</h2>
+				${titles
+					.map(
+						(
+							title,
+						) => `<h3>${title}</h3><p>Configuration details.</p>
+					<div class="code-demo-pair">
+					<tabbed-interface data-demo-tabs presentation="linear">
+					<h4 data-demo-tab="code" hidden>Code</h4>
+					<micro-lighter class="code-panel" language="html" controls="copy">
+					<pre tabindex="0" aria-label="${title} code"><code>&lt;p&gt;Example&lt;/p&gt;</code></pre>
+					</micro-lighter>
+					<h4 data-demo-tab="live" hidden>Live example</h4>
+					<div class="demo" data-demo-label="Live example"><p>Example</p></div>
+					</tabbed-interface></div>`,
+					)
+					.join('')}
+				</section>`,
+				),
+		});
+		const groups = page.locator('[data-heading-fixture] tabbed-interface');
+		for (const [index, title] of titles.entries()) {
+			await expect(groups.nth(index)).toHaveAccessibleName(title);
+			await expect(groups.nth(index).getByRole('tab')).toHaveCount(2);
+		}
+	});
+
 	test('prepares highlighter metadata in the document that requested the module', async ({
 		page,
 	}) => {

@@ -105,6 +105,8 @@ Use `h2` for the page’s main sections and `h3` for examples within a section.
 The shell gives `h2` sections a rule and larger spacing; nested `.demo-section`
 examples keep lighter spacing without another rule. Keep each main section’s
 `h2` as its direct child. Do not change heading levels just to get a visual style.
+Place each code/live pair after its example heading in the same container.
+The loader uses the nearest preceding heading to name that example’s tab group.
 
 The shared no-JavaScript check looks for useful fallback across the live
 examples, not just the first one. Do not add filler text or rearrange examples
