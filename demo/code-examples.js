@@ -190,7 +190,7 @@ async function enhanceTabs(controls, tabsStatus) {
 						event.detail.tabIndex === 0 ? 'code' : 'live';
 				}
 			});
-			return { pair, code, live, tabs, initialPanel: null };
+			return { code, live, tabs, initialPanel: null };
 		},
 	);
 	const initialInteractions = new AbortController();
@@ -212,43 +212,22 @@ async function enhanceTabs(controls, tabsStatus) {
 	} finally {
 		initialInteractions.abort();
 	}
+	// Focus cannot identify an early interaction whose control was removed.
+	// Seed only the opening selection; native tabs own all later transitions.
+	for (const { tabs, initialPanel } of examples) {
+		if (initialPanel !== null) {
+			tabs.setAttribute('default-tab', String(initialPanel));
+		}
+	}
 
 	function setEnabled(value) {
-		const focusHost = document.activeElement;
-		let focused = focusHost;
-		while (focused?.shadowRoot?.activeElement) {
-			focused = focused.shadowRoot.activeElement;
-		}
-		let restoreFocus = false;
-		for (const example of examples) {
-			const { pair, code, live, tabs } = example;
-			const hasFocus =
-				live.contains(focusHost) || code.contains(focusHost);
-			if (hasFocus) restoreFocus = true;
-			if (value && (hasFocus || example.initialPanel !== null)) {
-				const index = hasFocus
-					? live.contains(focusHost)
-						? 1
-						: 0
-					: example.initialPanel;
-				tabs.setAttribute('default-tab', String(index));
-				if (tabs.layout !== null) tabs.activeIndex = index;
-			}
-			example.initialPanel = null;
+		for (const { tabs } of examples) {
 			tabs.presentation = value ? 'tabs' : 'linear';
-			tabs.dataset.demoTabsPanel =
-				tabs.activeIndex === 1 ? 'live' : 'code';
-			pair.toggleAttribute('data-demo-tabs-active', value);
 		}
 		enabled = value;
 		button.setAttribute('aria-pressed', String(value));
 		state.textContent = value ? labels.on : labels.off;
 		controls.hidden = false;
-		if (restoreFocus) {
-			(focused.isConnected ? focused : button).focus({
-				preventScroll: true,
-			});
-		}
 	}
 	setEnabled(enabled);
 	button.addEventListener('click', () => {

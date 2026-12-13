@@ -253,6 +253,46 @@ test.describe('shared example tabs', () => {
 		).toHaveValue('Keep this draft');
 	});
 
+	test('retains the focused section without rewriting authored opening selection', async ({
+		page,
+	}) => {
+		const names = await open(page, {
+			transformHtml: (html) =>
+				html.replace(
+					'<tabbed-interface data-demo-tabs',
+					'<tabbed-interface default-tab="0" data-demo-tabs',
+				),
+		});
+		const host = pair(page).locator(':scope > tabbed-interface');
+		await expect(host).toHaveAttribute('default-tab', '0');
+		await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
+		await toggle(page).click();
+		await expect(host).toHaveAttribute('data-layout', 'linear');
+		await host.locator('.demo').evaluate((element) => {
+			const input = document.createElement('input');
+			input.setAttribute('aria-label', 'Presentation draft');
+			element.append(input);
+		});
+		const draft = host.getByRole('textbox', { name: 'Presentation draft' });
+		await draft.fill('Keep this focused draft');
+		// Activate the global control without moving focus out of the example.
+		await toggle(page).evaluate((button) => button.click());
+		const live = host.getByRole('tab', { name: names.live, exact: true });
+		await expect(live).toHaveAttribute('aria-selected', 'true');
+		await expect(draft).toBeFocused();
+		await expect(draft).toHaveValue('Keep this focused draft');
+		await expect(host).toHaveAttribute('default-tab', '0');
+
+		await live.focus();
+		await toggle(page).evaluate((button) => button.click());
+		await expect(host).toHaveAttribute('data-layout', 'linear');
+		await expect(host).toBeFocused();
+		await toggle(page).evaluate((button) => button.click());
+		await expect(live).toBeFocused();
+		await expect(live).toHaveAttribute('aria-selected', 'true');
+		await expect(host).toHaveAttribute('default-tab', '0');
+	});
+
 	test('preserves nested tab selection and drafts without reconnecting the permanent host', async ({
 		page,
 	}) => {
