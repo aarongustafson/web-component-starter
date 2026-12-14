@@ -10,6 +10,19 @@ it('runs CI for pull requests targeting any branch, including stacked PRs', () =
 	expect(trigger[1].trim()).toBe('');
 });
 
+it('checks a clean npm 12 install with unreviewed scripts rejected', () => {
+	const workflow = readFileSync('.github/workflows/ci.yml', 'utf8');
+	const job = workflow.split(/^ {4}npm-12:\s*$/m)[1]?.split(/^ {4}\w/m)[0];
+	expect(job, 'A separate npm 12 job is required.').toBeDefined();
+	expect(job).toMatch(/os:\s*\[ubuntu-latest, macos-latest\]/);
+	expect(job).toMatch(/node-version:\s*['"]?26/);
+	expect(job).toMatch(/npm install -g npm@12\.\d+\.\d+ --ignore-scripts/);
+	expect(job).toMatch(/npm ci --strict-allow-scripts/);
+	expect(job).toMatch(/--allow-git=none --allow-remote=none/);
+	expect(job).toMatch(/npm run lint/);
+	expect(job).toMatch(/npm run test:run/);
+});
+
 it('matches the CI browser image to all locked Playwright packages', () => {
 	const workflow = readFileSync('.github/workflows/ci.yml', 'utf8');
 	const image = workflow.match(
