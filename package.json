@@ -88,5 +88,9 @@
 	},
 	"publishConfig": {
 		"access": "public"
+	},
+	"allowScripts": {
+		"fsevents": false,
+		"unrs-resolver": false
 	}
 }

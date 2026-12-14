@@ -38,6 +38,24 @@ jobs:
               run: npm run test:coverage
               if: matrix.node-version == '22.x'
 
+    npm-12:
+        runs-on: ${{ matrix.os }}
+        strategy:
+            matrix:
+                os: [ubuntu-latest, macos-latest]
+        steps:
+            - uses: actions/checkout@v6
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: '26.x'
+                  cache: 'npm'
+            - name: Install npm 12
+              run: npm install -g npm@12.2.3 --ignore-scripts
+            - name: Install dependencies with reviewed scripts
+              run: npm ci --strict-allow-scripts --allow-git=none --allow-remote=none
+            - run: npm run lint
+            - run: npm run test:run
+
     browser:
         runs-on: ubuntu-latest
         timeout-minutes: 20
