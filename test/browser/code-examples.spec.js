@@ -201,7 +201,7 @@ test.describe('shared example tabs', () => {
 			transformHtml: (html) =>
 				html.replace(
 					/(<div\s+class="demo"[^>]*>)/,
-					'$1<pre><code>Code inside the live example</code></pre>',
+					'$1<pre><code>Code inside the live example</code></pre><label>Your draft<textarea></textarea></label>',
 				),
 		});
 		await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
@@ -249,7 +249,7 @@ test.describe('shared example tabs', () => {
 				.evaluate((element, saved) => element === saved, original),
 		).toBe(true);
 		await expect(
-			pair(page).getByRole('textbox', { name: 'Draft' }),
+			pair(page).getByRole('textbox', { name: 'Draft', exact: true }),
 		).toHaveValue('Keep this draft');
 	});
 
