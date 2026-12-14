@@ -462,6 +462,21 @@ test.describe('shared example tabs', () => {
 		}
 	});
 
+	test('waits for asynchronous live content to finish reflowing', async ({
+		page,
+	}) => {
+		await open(page);
+		await toggle(page).click();
+		await pair(page).evaluate((element) => {
+			const content = document.createElement('div');
+			content.style.inlineSize = '200vw';
+			content.textContent = 'Content awaiting layout.';
+			element.querySelector('.demo').append(content);
+			setTimeout(() => (content.style.inlineSize = '100%'), 200);
+		});
+		await expectPairLayout(pair(page), 1280);
+	});
+
 	test('supports translated authored controls, tab names, and storage feedback', async ({
 		page,
 	}) => {
