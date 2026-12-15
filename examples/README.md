@@ -55,14 +55,29 @@ registration is separate from mounting. Displayed source is not executed.
 ## Declare public runtime files
 
 The index's `publicFiles` is an explicit package-root-relative allowlist for
-runtime modules, their local dependencies, and API metadata. Add files when
-runtime imports need them. Paths must be confined ordinary files, not symlinks,
-development dependencies, package metadata, authoring inputs, or scripts/tests.
+runtime modules, their local dependencies, and API metadata needed by the site.
+Each declaration names one file, not a URL, glob, or directory. Destinations keep
+the same package-relative layout under the public root. Paths must resolve to
+confined ordinary files, not symlinks, development dependencies, package metadata,
+authoring inputs, or scripts/tests. Missing files and symlinked path segments are
+errors.
+
+An absent `publicFiles` remains valid in a legacy build-time catalog, but the
+generic Pages builder refuses to stage it. An explicit empty array declares no
+additional static files; use it only when the generated demos need no undeclared
+runtime files or resources. The compiler does not discover dependencies. Cover
+transitive local imports and resources through declarations or generated files,
+and verify the actual staged demos in a browser. Bare npm imports or dependencies
+outside the package need an explicitly supported bundling, import-map, or vendor
+strategy; do not copy `node_modules` or widen package confinement.
 
 `npm run pages:build` verifies generated output, then stages those files,
 README/license, the shared shell, generated demos, compiled documents/assets,
-and referenced behavior modules under ignored `_site/`. It reads inputs before
-replacing a previous stage. It never deploys the checkout or `node_modules`.
+and referenced behavior modules under ignored `_site/`. It preflights this whole
+file union before replacing a previous stage. The compiler also checks its inputs
+and output destinations before writes. Conflicting source/destination mappings
+cannot overwrite authored behavior or managed outputs; repeated declarations of
+the same file can be deduplicated. It never deploys the checkout or `node_modules`.
 Update Pages workflow path triggers when adding runtime dependencies.
 Staged README links stay local only when their targets are included in the site;
 editing guides and other source documents link to the declared repository.
@@ -75,7 +90,9 @@ do not stage Git files or change versions.
 The public-site allowlist is not the npm package file list. The starter publishes
 its generated catalog through `./examples/catalog.json`; add runtime assets or
 behavior modules to package `files`/exports deliberately when consumers need
-them. Keep class-only imports separate from automatic registration.
+them. The catalog is build-time input, not automatically deployed. CEM may stay
+build-only too unless the public site needs it and explicitly declares it.
+Keep class-only imports separate from automatic registration.
 
 ## Assets and independent documents
 
@@ -111,7 +128,8 @@ contexts the adapter does not yet support.
 - `repository`: the explicit GitHub identity used for documentation links.
 - `component`: package, tag name, registration export, and current version.
 - `styles`: shared example CSS.
-- `publicFiles`: the explicit runtime/API-metadata allowlist above.
+- `publicFiles`: the optional runtime/API-metadata file declarations above;
+  required explicitly by the generic Pages builder, not by inline adapters.
 - `assets`: optional authored input/compiled output mappings.
 - `examples`: ordered metadata plus compiled `html`, `description`, `styles`,
   source excerpts, and optional behavior.

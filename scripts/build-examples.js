@@ -1,4 +1,4 @@
-import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve, dirname, relative, isAbsolute, basename } from 'node:path';
@@ -7,14 +7,52 @@ import { format, resolveConfig } from 'prettier';
 
 const root = fileURLToPath(new NodeURL('../', import.meta.url));
 
-export async function readPublicFiles(cwd, files) {
+async function packageFile(packageRoot, file, { allowMissing = false } = {}) {
 	if (
-		!Array.isArray(files) ||
-		!files.length ||
-		new Set(files).size !== files.length
+		typeof file !== 'string' ||
+		!/^[\w.-]+(?:\/[\w.-]+)*$/.test(file) ||
+		file.split('/').some((part) => part.startsWith('.'))
 	)
-		throw new Error('Declare a nonempty, unique publicFiles allowlist.');
+		throw new Error(`Invalid package file path: ${file}`);
+	let path = packageRoot;
+	const parts = file.split('/');
+	for (const [index, part] of parts.entries()) {
+		path = resolve(path, part);
+		let stat;
+		try {
+			stat = await lstat(path);
+		} catch (error) {
+			if (allowMissing && error.code === 'ENOENT')
+				return within(packageRoot, file);
+			throw error;
+		}
+		if (
+			stat.isSymbolicLink() ||
+			(index === parts.length - 1 ? !stat.isFile() : !stat.isDirectory())
+		)
+			throw new Error(
+				`Package paths must be ordinary files/directories: ${file}`,
+			);
+	}
+	return within(packageRoot, await realpath(path));
+}
+
+export async function readPackageFiles(cwd, files) {
+	const packageRoot = await realpath(cwd);
 	const contents = new Map();
+	for (const file of new Set(files))
+		contents.set(
+			file,
+			await readFile(await packageFile(packageRoot, file)),
+		);
+	return contents;
+}
+
+export async function readPublicFiles(cwd, files) {
+	if (!Array.isArray(files))
+		throw new Error(
+			'Declare an explicit publicFiles array for Pages staging.',
+		);
 	for (const file of files) {
 		if (
 			typeof file !== 'string' ||
@@ -43,23 +81,8 @@ export async function readPublicFiles(cwd, files) {
 			)
 		)
 			throw new Error(`Invalid public file path: ${file}`);
-		let path = cwd;
-		for (const [index, part] of file.split('/').entries()) {
-			path = resolve(path, part);
-			const stat = await lstat(path);
-			if (
-				stat.isSymbolicLink() ||
-				(index === file.split('/').length - 1
-					? !stat.isFile()
-					: !stat.isDirectory())
-			)
-				throw new Error(
-					`Public paths must be ordinary files/directories: ${file}`,
-				);
-		}
-		contents.set(file, await readFile(path));
 	}
-	return contents;
+	return readPackageFiles(cwd, files);
 }
 
 export function escapeHTML(value) {
@@ -162,10 +185,17 @@ export async function buildExamples({
 			'Cannot stage generated examples without writing them.',
 		);
 	const base = resolve(cwd, 'examples');
-	const read = (file) => readFile(within(base, file), 'utf8');
+	const inputPaths = new Set();
+	const read = async (file) => {
+		const path = relative(cwd, within(base, file));
+		inputPaths.add(path);
+		return (await readPackageFiles(cwd, [path])).get(path).toString('utf8');
+	};
 	const index = JSON.parse(await read('index.json'));
 	const pkg = JSON.parse(
-		await readFile(resolve(cwd, 'package.json'), 'utf8'),
+		(await readPackageFiles(cwd, ['package.json']))
+			.get('package.json')
+			.toString('utf8'),
 	);
 	if (
 		index.schemaVersion !== 1 ||
@@ -179,7 +209,8 @@ export async function buildExamples({
 			))
 	)
 		throw new Error('Unsupported or mismatched example manifest.');
-	await readPublicFiles(cwd, index.publicFiles);
+	if (index.publicFiles !== undefined)
+		await readPublicFiles(cwd, index.publicFiles);
 	const versioned = (text) =>
 		text.replace(
 			new RegExp(
@@ -372,12 +403,14 @@ ${example.description}
 			cwd,
 			resolve(cwd, 'demo', example.documentPath),
 		);
-		const behaviorImport = example.behavior
+		let behaviorImport = example.behavior
 			? relative(
 					resolve(cwd, dirname(documentOutput)),
 					resolve(cwd, 'demo', example.behaviorPath),
 				)
 			: null;
+		if (behaviorImport && !behaviorImport.startsWith('.'))
+			behaviorImport = `./${behaviorImport}`;
 		outputs.set(
 			documentOutput,
 			await pretty(
@@ -434,24 +467,45 @@ ${behaviorImport ? `<script type="module">import { ${example.live.behavior.expor
 			'json',
 		),
 	);
+	const assetSources = new Map();
 	for (const asset of index.assets ?? []) {
+		const source = relative(cwd, within(base, asset.file));
 		if (
 			typeof asset.output !== 'string' ||
 			!/^examples\/assets\/[\w./-]+$/.test(asset.output) ||
 			asset.output
 				.split('/')
 				.some((part) => !part || part === '.' || part === '..') ||
-			outputs.has(asset.output)
+			(outputs.has(asset.output) &&
+				assetSources.get(asset.output) !== source)
 		)
 			throw new Error(
-				`Invalid or duplicate asset output: ${asset.output}`,
+				`Invalid asset output or destination collision: ${asset.output}`,
 			);
-		outputs.set(asset.output, await readFile(within(base, asset.file)));
+		assetSources.set(asset.output, source);
+		inputPaths.add(source);
+		outputs.set(
+			asset.output,
+			(await readPackageFiles(cwd, [source])).get(source),
+		);
 	}
+	for (const file of outputs.keys())
+		if (inputPaths.has(file) && assetSources.get(file) !== file)
+			throw new Error(
+				`Example input/output destination collision: ${file}`,
+			);
+	const packageRoot = await realpath(cwd);
+	const destinations = new Map();
+	for (const file of outputs.keys())
+		destinations.set(
+			file,
+			await packageFile(packageRoot, file, { allowMissing: true }),
+		);
 	if (write) {
 		for (const [file, contents] of outputs) {
-			await mkdir(dirname(resolve(cwd, file)), { recursive: true });
-			await writeFile(resolve(cwd, file), contents);
+			const target = destinations.get(file);
+			await mkdir(dirname(target), { recursive: true });
+			await writeFile(target, contents);
 		}
 	}
 	if (stage) execFileSync('git', ['add', '--', ...outputs.keys()], { cwd });

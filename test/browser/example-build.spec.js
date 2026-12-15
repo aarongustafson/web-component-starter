@@ -26,10 +26,20 @@ test.beforeAll(async () => {
 		'custom-elements.json',
 	])
 		await cp(file, join(documentRoot, file), { recursive: true });
-	const path = join(documentRoot, 'examples/basic/example.json');
+	await cp(
+		join(documentRoot, 'examples/basic'),
+		join(documentRoot, 'examples/documents/scrolling'),
+		{ recursive: true },
+	);
+	const path = join(
+		documentRoot,
+		'examples/documents/scrolling/example.json',
+	);
 	const metadata = JSON.parse(await readFile(path, 'utf8'));
 	metadata.live.context = 'document';
 	metadata.live.registration = 'registration.html';
+	metadata.live.behavior = { file: 'behavior.js', export: 'mount' };
+	metadata.storybook = false;
 	metadata.frame = {
 		title: 'Independent example',
 		openLabel: 'Open example separately',
@@ -37,9 +47,30 @@ test.beforeAll(async () => {
 	};
 	await writeFile(path, JSON.stringify(metadata));
 	await writeFile(
-		join(documentRoot, 'examples/basic/registration.html'),
+		join(documentRoot, 'examples/documents/scrolling/registration.html'),
 		'<script type="module" src="../../define.js"></script>',
 	);
+	await writeFile(
+		join(documentRoot, 'examples/documents/scrolling/behavior.js'),
+		'export function mount(root) { root.dataset.documentMounted = "true"; return () => {}; }\n',
+	);
+	await writeFile(
+		join(documentRoot, 'runtime-helper.js'),
+		'globalThis.stagedRuntimeDependencyLoaded = true;\n',
+	);
+	const componentPath = join(
+		documentRoot,
+		`${pkg.name.split('/').at(-1)}.js`,
+	);
+	await writeFile(
+		componentPath,
+		`import './runtime-helper.js';\n${await readFile(componentPath, 'utf8')}`,
+	);
+	const indexPath = join(documentRoot, 'examples/index.json');
+	const index = JSON.parse(await readFile(indexPath, 'utf8'));
+	index.pages[0].sections[0].example = 'documents/scrolling/example.json';
+	index.publicFiles.push('runtime-helper.js');
+	await writeFile(indexPath, JSON.stringify(index));
 	await buildExamples({ cwd: documentRoot });
 	await buildPages({ cwd: documentRoot });
 });
@@ -117,6 +148,25 @@ for (const javaScriptEnabled of [true, false]) {
 			await expect(
 				page.frameLocator('#basic-example iframe').locator(tag),
 			).toHaveText('Content goes here');
+			if (javaScriptEnabled) {
+				await expect(
+					page.frameLocator('#basic-example iframe').locator('body'),
+				).toHaveAttribute('data-document-mounted', 'true');
+				await expect
+					.poll(() =>
+						page
+							.frameLocator('#basic-example iframe')
+							.locator('body')
+							.evaluate(
+								(_, name) =>
+									Boolean(customElements.get(name)) &&
+									window.stagedRuntimeDependencyLoaded ===
+										true,
+								tag,
+							),
+					)
+					.toBe(true);
+			}
 			await expect
 				.poll(() =>
 					frame.evaluate((element) => {

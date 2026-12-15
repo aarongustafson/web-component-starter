@@ -1,8 +1,8 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath, URL as NodeURL } from 'node:url';
 import { marked } from 'marked';
-import { readPublicFiles } from './build-examples.js';
+import { readPackageFiles, readPublicFiles } from './build-examples.js';
 
 const root = fileURLToPath(new NodeURL('../', import.meta.url));
 const publicFiles = [
@@ -19,7 +19,9 @@ const publicFiles = [
 
 export async function buildPages({ cwd = root } = {}) {
 	const catalog = JSON.parse(
-		await readFile(resolve(cwd, 'examples/catalog.json'), 'utf8'),
+		(await readPackageFiles(cwd, ['examples/catalog.json']))
+			.get('examples/catalog.json')
+			.toString('utf8'),
 	);
 	if (catalog.schemaVersion !== 1)
 		throw new Error('Unsupported example catalog schema.');
@@ -32,7 +34,9 @@ export async function buildPages({ cwd = root } = {}) {
 		);
 	const runtime = await readPublicFiles(cwd, catalog.publicFiles);
 	const pkg = JSON.parse(
-		await readFile(resolve(cwd, 'package.json'), 'utf8'),
+		(await readPackageFiles(cwd, ['package.json']))
+			.get('package.json')
+			.toString('utf8'),
 	);
 	if (catalog.component.package !== pkg.name)
 		throw new Error('Example catalog package does not match package.json.');
@@ -77,15 +81,12 @@ export async function buildPages({ cwd = root } = {}) {
 			throw new Error(`Invalid example behavior path: ${path}`);
 		files.add(relative(cwd, target));
 	}
-	const contents = new Map(
-		await Promise.all(
-			[...files].map(async (file) => [
-				file,
-				await readFile(resolve(cwd, file)),
-			]),
-		),
-	);
-	for (const [file, bytes] of runtime) contents.set(file, bytes);
+	const contents = await readPackageFiles(cwd, files);
+	for (const [file, bytes] of runtime) {
+		if (contents.has(file) && !contents.get(file).equals(bytes))
+			throw new Error(`Public staging destination collision: ${file}`);
+		contents.set(file, bytes);
+	}
 	const readme = await marked.parse(
 		contents.get('README.md').toString('utf8'),
 		{
