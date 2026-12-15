@@ -146,8 +146,7 @@ translation distinct rather than treating every language feature as one behavior
 
 Apply the same provenance rule to other native attributes that affect behavior,
 using the correct defining interface. Review class-member provenance separately
-when a component overrides an inherited accessor. Keep manifests framework-neutral:
-do not add Storybook-only or framework-specific metadata.
+when a component overrides an inherited accessor. Keep manifests framework-neutral.
 
 When manifest metadata changes, add or update a focused contract test covering
 the relevant attribute or member. Verify that source/JSDoc behavior and the
