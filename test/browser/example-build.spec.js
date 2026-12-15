@@ -98,6 +98,19 @@ test.beforeAll(async () => {
 		},
 	];
 	await writeFile(indexPath, JSON.stringify(index));
+	const translatedPath = join(
+		documentRoot,
+		'examples/attribute/example.json',
+	);
+	const translated = JSON.parse(await readFile(translatedPath, 'utf8'));
+	translated.lang = 'ar';
+	translated.dir = 'rtl';
+	translated.labels = { code: 'مثال الشفرة', live: 'مثال مباشر' };
+	await writeFile(translatedPath, JSON.stringify(translated));
+	await writeFile(
+		join(documentRoot, 'examples/attribute/example.html'),
+		`<${tag}><p>مثال</p></${tag}>`,
+	);
 	await buildExamples({ cwd: documentRoot });
 	await buildPages({ cwd: documentRoot });
 });
@@ -120,6 +133,17 @@ test('staged generated examples keep source, native content, and compact copied 
 		.toBe(true);
 	const code = page.locator('#basic-example pre code');
 	await expect(code).toContainText('Content goes here');
+	for (const container of [
+		page.locator('#basic-example pre'),
+		page.locator('#basic-example .demo'),
+	]) {
+		await expect(container).not.toHaveAttribute('lang');
+		await expect(container).not.toHaveAttribute('dir');
+		expect(
+			await container.evaluate((element) => element.matches(':lang(en)')),
+		).toBe(true);
+		await expect(container).toHaveCSS('direction', 'ltr');
+	}
 	await page
 		.locator('#basic-example')
 		.getByRole('button', { name: 'Copy', exact: true })
@@ -180,11 +204,43 @@ for (const javaScriptEnabled of [true, false]) {
 			await page.goto(
 				'http://code-demo.test/document-fixture/demo/index.html',
 			);
+			const translated = page.locator('#attribute-example');
+			await expect(translated.locator('pre')).toHaveAttribute(
+				'lang',
+				'ar',
+			);
+			await expect(translated.locator('pre')).toHaveAttribute(
+				'data-language',
+				'html',
+			);
+			await expect(translated.locator('.demo')).toHaveAttribute(
+				'lang',
+				'ar',
+			);
+			await expect(translated.locator('.demo')).toHaveCSS(
+				'direction',
+				'rtl',
+			);
+			await expect(translated.locator(`.demo ${tag}`)).toHaveText('مثال');
+			expect(
+				await translated
+					.locator('h2')
+					.evaluate((element) => element.matches(':lang(en)')),
+			).toBe(true);
+			await expect(translated.locator('pre code')).not.toContainText(
+				'lang=',
+			);
+			await expect(translated.locator('pre code')).not.toContainText(
+				'dir=',
+			);
 			const frame = page.locator('#basic-example iframe');
 			await expect(frame).toHaveAttribute('title', 'Independent example');
 			await expect(
 				page.frameLocator('#basic-example iframe').locator(tag),
 			).toHaveText('Content goes here');
+			await expect(
+				page.frameLocator('#basic-example iframe').locator('html'),
+			).toHaveAttribute('lang', 'en');
 			const image = page
 				.frameLocator('#basic-example iframe')
 				.getByRole('img', { name: 'Synthetic square' });

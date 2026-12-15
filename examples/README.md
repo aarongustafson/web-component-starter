@@ -43,6 +43,14 @@ component tags and selected emphasis, escapes displayed code, converts
 indentation tabs to two spaces, and removes common indentation. It does not
 rewrite authored files or live markup.
 
+Set each example's `lang` and `dir` in its metadata. The generated code and live
+containers inherit the page's language; the live container also inherits its
+direction. The compiler adds attributes only when those values differ from the
+root in `page.html` (whose default direction is `ltr`). Translated examples keep
+their language on the code and live containers, outside the displayed snippet
+and surrounding explanations. Independent child documents declare their own
+language and direction.
+
 Put example-local styles in files listed by `live.styles`. Shared example
 styles come from the index's `styles` array. Keep selectors scoped to their
 examples; shared demo layout and controls belong in the demo shell.

@@ -333,10 +333,34 @@ export async function buildExamples({
 		format(contents, { ...options, parser });
 	const outputs = new Map();
 	const shell = await read('page.html');
+	const htmlRoot =
+		/<html\b(?:[^>"']|"[^"]*"|'[^']*')*>/i.exec(shell)?.[0] ?? '';
+	const rootAttribute = (name, fallback = '') => {
+		const match = new RegExp(
+			`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`,
+			'i',
+		).exec(htmlRoot);
+		return (
+			match?.[1] ??
+			match?.[2] ??
+			match?.[3] ??
+			fallback
+		).toLowerCase();
+	};
+	const pageLang = rootAttribute('lang');
+	const pageDir = rootAttribute('dir', 'ltr');
 	for (const page of index.pages) {
 		if (!/^demo\/(?:index|esm|unpkg)\.html$/.test(page.output))
 			throw new Error(`Unsupported demo output: ${page.output}`);
 		const render = (example, level) => {
+			const lang =
+				example.lang.toLowerCase() === pageLang
+					? ''
+					: ` lang="${escapeHTML(example.lang)}"`;
+			const dir =
+				example.dir.toLowerCase() === pageDir
+					? ''
+					: ` dir="${escapeHTML(example.dir)}"`;
 			const live = example.documentPath
 				? `<iframe src="${escapeHTML(example.documentPath)}" title="${escapeHTML(example.frame.title)}" height="${example.frame.height}" loading="lazy"></iframe>
 <p><a href="${escapeHTML(example.documentPath)}">${escapeHTML(example.frame.openLabel)}</a></p>`
@@ -361,10 +385,10 @@ ${example.description}
 <div class="code-demo-pair"><tabbed-interface data-demo-tabs presentation="linear">
 <h${level + 1} data-demo-tab="code" hidden>Code</h${level + 1}>
 <micro-lighter class="code-panel" language="html" controls="copy" data-label="HTML">
-<pre tabindex="0" aria-label="${escapeHTML(example.labels.code)}" lang="${escapeHTML(example.lang)}" data-language="html"><code>${code}</code></pre>
+<pre tabindex="0" aria-label="${escapeHTML(example.labels.code)}"${lang} data-language="html"><code>${code}</code></pre>
 </micro-lighter>
 <h${level + 1} data-demo-tab="live" hidden>Live example</h${level + 1}>
-<div class="demo" data-demo-label="${escapeHTML(example.labels.live)}" lang="${escapeHTML(example.lang)}" dir="${escapeHTML(example.dir)}">${live}</div>
+<div class="demo" data-demo-label="${escapeHTML(example.labels.live)}"${lang}${dir}>${live}</div>
 </tabbed-interface></div></section>`;
 		};
 		const sections = page.sections.map((section) =>

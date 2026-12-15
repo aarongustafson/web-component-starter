@@ -58,6 +58,82 @@ it('highlights HTML component tags regardless of authored casing without changin
 	);
 });
 
+it.each([
+	{
+		root: '<html lang="en">',
+		lang: 'en',
+		dir: 'ltr',
+		outputLang: null,
+		outputDir: null,
+	},
+	{
+		root: '<html lang="en">',
+		lang: 'es',
+		dir: 'ltr',
+		outputLang: 'es',
+		outputDir: null,
+	},
+	{
+		root: '<html lang="en">',
+		lang: 'ar',
+		dir: 'rtl',
+		outputLang: 'ar',
+		outputDir: 'rtl',
+	},
+	{
+		root: '<html lang="ar" dir="rtl">',
+		lang: 'en',
+		dir: 'ltr',
+		outputLang: 'en',
+		outputDir: 'ltr',
+	},
+	{
+		root: "<html lang = 'AR' dir = 'RTL'>",
+		lang: 'ar',
+		dir: 'rtl',
+		outputLang: null,
+		outputDir: null,
+	},
+])(
+	'emits only language/direction overrides for $lang/$dir under $root',
+	async ({ root: htmlRoot, lang, dir, outputLang, outputDir }) => {
+		const root = await fixture();
+		const shellPath = join(root, 'examples/page.html');
+		await writeFile(
+			shellPath,
+			(await readFile(shellPath, 'utf8')).replace(
+				'<html lang="en">',
+				htmlRoot,
+			),
+		);
+		const metadataPath = join(root, 'examples/basic/example.json');
+		const metadata = JSON.parse(await readFile(metadataPath, 'utf8'));
+		metadata.lang = lang;
+		metadata.dir = dir;
+		await writeFile(metadataPath, JSON.stringify(metadata));
+		const outputs = await buildExamples({ cwd: root, write: false });
+		const template = document.createElement('template');
+		template.innerHTML = outputs.get('demo/index.html');
+		const example = template.content.querySelector('#basic-example');
+		expect(example.querySelector('pre').getAttribute('lang')).toBe(
+			outputLang,
+		);
+		expect(example.querySelector('pre').getAttribute('data-language')).toBe(
+			'html',
+		);
+		expect(example.querySelector('.demo').getAttribute('lang')).toBe(
+			outputLang,
+		);
+		expect(example.querySelector('.demo').getAttribute('dir')).toBe(
+			outputDir,
+		);
+		expect(example.querySelector('h2').hasAttribute('lang')).toBe(false);
+		const catalog = JSON.parse(outputs.get('examples/catalog.json'));
+		expect(catalog.examples[0].lang).toBe(lang);
+		expect(catalog.examples[0].dir).toBe(dir);
+	},
+);
+
 it('keeps generated examples current and the native fragment separate from display snippets', async () => {
 	const outputs = await buildExamples({ write: false });
 	for (const [file, contents] of outputs)
