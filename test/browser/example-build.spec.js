@@ -39,6 +39,7 @@ test.beforeAll(async () => {
 	metadata.live.context = 'document';
 	metadata.live.registration = 'registration.html';
 	metadata.live.behavior = { file: 'behavior.js', export: 'mount' };
+	metadata.live.styles = ['document.css'];
 	metadata.storybook = false;
 	metadata.frame = {
 		title: 'Independent example',
@@ -53,6 +54,22 @@ test.beforeAll(async () => {
 	await writeFile(
 		join(documentRoot, 'examples/documents/scrolling/behavior.js'),
 		'export function mount(root) { root.dataset.documentMounted = "true"; return () => {}; }\n',
+	);
+	const fragmentPath = join(
+		documentRoot,
+		'examples/documents/scrolling/example.html',
+	);
+	await writeFile(
+		fragmentPath,
+		`${await readFile(fragmentPath, 'utf8')}\n<img src="../assets/document-image.svg" alt="Synthetic square">\n`,
+	);
+	await writeFile(
+		join(documentRoot, 'examples/documents/scrolling/document.css'),
+		'body { background-image: url("../assets/document-background.svg"); }\n',
+	);
+	await writeFile(
+		join(documentRoot, 'examples/document-asset.svg'),
+		'<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width="1" height="1" fill="black"/></svg>',
 	);
 	await writeFile(
 		join(documentRoot, 'runtime-helper.js'),
@@ -70,6 +87,16 @@ test.beforeAll(async () => {
 	const index = JSON.parse(await readFile(indexPath, 'utf8'));
 	index.pages[0].sections[0].example = 'documents/scrolling/example.json';
 	index.publicFiles.push('runtime-helper.js');
+	index.assets = [
+		{
+			file: 'document-asset.svg',
+			output: 'examples/assets/document-image.svg',
+		},
+		{
+			file: 'document-asset.svg',
+			output: 'examples/assets/document-background.svg',
+		},
+	];
 	await writeFile(indexPath, JSON.stringify(index));
 	await buildExamples({ cwd: documentRoot });
 	await buildPages({ cwd: documentRoot });
@@ -122,6 +149,14 @@ for (const javaScriptEnabled of [true, false]) {
 		});
 		try {
 			const page = await context.newPage();
+			const assetStatuses = new Map();
+			page.on('response', (response) => {
+				if (/document-(?:image|background)\.svg$/.test(response.url()))
+					assetStatuses.set(
+						response.url().split('/').at(-1),
+						response.status(),
+					);
+			});
 			await serveDemo(page);
 			await page.route(
 				'http://code-demo.test/document-fixture/**',
@@ -133,7 +168,9 @@ for (const javaScriptEnabled of [true, false]) {
 						? 'text/javascript'
 						: path.endsWith('.css')
 							? 'text/css'
-							: 'text/html';
+							: path.endsWith('.svg')
+								? 'image/svg+xml'
+								: 'text/html';
 					await route.fulfill({
 						body: await readFile(join(documentRoot, '_site', path)),
 						contentType,
@@ -148,6 +185,19 @@ for (const javaScriptEnabled of [true, false]) {
 			await expect(
 				page.frameLocator('#basic-example iframe').locator(tag),
 			).toHaveText('Content goes here');
+			const image = page
+				.frameLocator('#basic-example iframe')
+				.getByRole('img', { name: 'Synthetic square' });
+			await expect(image).toBeVisible();
+			await expect
+				.poll(() => image.evaluate((element) => element.naturalWidth))
+				.toBe(1);
+			await expect
+				.poll(() => assetStatuses.get('document-image.svg'))
+				.toBe(200);
+			await expect
+				.poll(() => assetStatuses.get('document-background.svg'))
+				.toBe(200);
 			if (javaScriptEnabled) {
 				await expect(
 					page.frameLocator('#basic-example iframe').locator('body'),

@@ -153,12 +153,15 @@ Remove the one-time setup command and delete these template-specific files:
 
 ```bash
 npm pkg delete scripts.setup
-rm AGENTS.md
 rm SETUP.md
 rm README.tpl
 rm test/setup-guide.test.js
-rm -rf scripts/
+rm scripts/setup.js
 ```
+
+Keep `AGENTS.md` and the remaining `scripts/` files. The generated component
+still uses the example compiler, Pages builder, shared-demo integrity check,
+and version helper.
 
 These files are only for template setup and shouldn't be in your component repository.
 

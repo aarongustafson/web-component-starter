@@ -119,6 +119,16 @@ The generated child has its own language, direction, registration, styles, and
 behavior. Parent pages use a permanent iframe with a stable URL and a standalone
 link; they do not mount child styles or behavior in the parent.
 
+Author document HTML, embedded CSS, and registration URLs for the generated
+child at `examples/documents/<id>.html`, not for the metadata file or parent
+demo page. For example, an image emitted at `examples/assets/detail.png` uses
+`../assets/detail.png` in the child, while an inline demo uses
+`../examples/assets/detail.png`. Local registration from the child can use
+`../../define.js`. The compiler preserves these authored URLs; it does not rebase
+them or discover missing resources. Relative imports in behavior modules still
+resolve from the module's own URL. Check actual staged image, CSS-resource, and
+module loads in a browser; compilation alone cannot establish that they resolve.
+
 Omitted context or `"inline"` uses a normal live fragment. Unknown contexts and
 invalid metadata are errors. Set `storybook: false` for CDN-only examples or
 contexts the adapter does not yet support.
