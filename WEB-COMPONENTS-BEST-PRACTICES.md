@@ -98,8 +98,7 @@ and identify the correct defining interface. A member inherited by a component
 class is not necessarily overridden; review class-member provenance separately
 when an accessor is customized.
 
-Keep the manifest framework-neutral. Storybook grouping or framework annotations
-belong in integrations that consume manifest provenance, not in the manifest.
+Keep the manifest framework-neutral.
 
 Keep source/JSDoc comments, public declarations, README documentation, demos,
 and `custom-elements.json` synchronized. When metadata changes, add a focused
