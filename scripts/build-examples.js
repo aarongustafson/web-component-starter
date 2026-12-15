@@ -11,6 +11,21 @@ export function packageRelativePath(base, file) {
 	return relative(base, file).replaceAll('\\', '/');
 }
 
+export function assertFileDestinations(files) {
+	const paths = new Set(files);
+	for (const file of paths) {
+		const parts = file.split('/');
+		while (parts.length > 1) {
+			parts.pop();
+			const parent = parts.join('/');
+			if (paths.has(parent))
+				throw new Error(
+					`File/directory destination collision: ${parent} and ${file}`,
+				);
+		}
+	}
+}
+
 async function packageFile(packageRoot, file, { allowMissing = false } = {}) {
 	if (
 		typeof file !== 'string' ||
@@ -161,7 +176,7 @@ export function selectSource(text, source, tag) {
 	if (wholeFile) mask.fill(1);
 	const signature = new RegExp(
 		`</?${tag}(?=[\\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>`,
-		'g',
+		'gi',
 	);
 	if (source.language === 'html') {
 		for (const match of code.matchAll(signature))
@@ -498,6 +513,7 @@ ${behaviorImport ? `<script type="module">import { ${example.live.behavior.expor
 			throw new Error(
 				`Example input/output destination collision: ${file}`,
 			);
+	assertFileDestinations(outputs.keys());
 	const packageRoot = await realpath(cwd);
 	const destinations = new Map();
 	for (const file of outputs.keys())

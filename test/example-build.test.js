@@ -49,6 +49,15 @@ it('keeps source coordinates and highlighting while using two-space indentation'
 	expect(source.marked.replace(/<\/?mark>/g, '')).toContain('  data-value=');
 });
 
+it('highlights HTML component tags regardless of authored casing without changing source', () => {
+	const html = '<X-Test data-value="unchanged">Content</X-TEST>';
+	const source = selectSource(html, { language: 'html' }, 'x-test');
+	expect(source.code).toBe(html);
+	expect(source.marked).toBe(
+		'<mark>&lt;X-Test data-value=&quot;unchanged&quot;&gt;</mark>Content<mark>&lt;/X-TEST&gt;</mark>',
+	);
+});
+
 it('keeps generated examples current and the native fragment separate from display snippets', async () => {
 	const outputs = await buildExamples({ write: false });
 	for (const [file, contents] of outputs)
@@ -472,5 +481,57 @@ it('refuses symlinked compiler destinations before writing any generated output'
 	expect(await readFile(target, 'utf8')).toBe('Retain this external file.');
 	expect(await readFile(join(root, 'demo/index.html'), 'utf8')).toBe(
 		previousDemo,
+	);
+});
+
+it.each([false, true])(
+	'refuses ancestor asset-file collisions before output writes (child first: %s)',
+	async (childFirst) => {
+		const root = await fixture();
+		const indexPath = join(root, 'examples/index.json');
+		const index = JSON.parse(await readFile(indexPath, 'utf8'));
+		const assets = [
+			{ file: 'parent.bin', output: 'examples/assets/folder' },
+			{ file: 'child.bin', output: 'examples/assets/folder/image.bin' },
+		];
+		index.assets = childFirst ? assets.toReversed() : assets;
+		await writeFile(indexPath, JSON.stringify(index));
+		await writeFile(join(root, 'examples/parent.bin'), Buffer.from([1]));
+		await writeFile(join(root, 'examples/child.bin'), Buffer.from([2]));
+		const previousDemo = await readFile(
+			join(root, 'demo/index.html'),
+			'utf8',
+		);
+		await expect(buildExamples({ cwd: root })).rejects.toThrow(
+			/collision/i,
+		);
+		expect(await readFile(join(root, 'demo/index.html'), 'utf8')).toBe(
+			previousDemo,
+		);
+		await expect(
+			readFile(join(root, 'examples/assets/folder')),
+		).rejects.toMatchObject({
+			code: 'ENOENT',
+		});
+	},
+);
+
+it('refuses runtime paths nested under a generated Pages file before replacing the stage', async () => {
+	const root = await fixture();
+	await mkdir(join(root, 'index.html'));
+	await writeFile(
+		join(root, 'index.html/helper.js'),
+		'export const value = 1;',
+	);
+	const indexPath = join(root, 'examples/index.json');
+	const index = JSON.parse(await readFile(indexPath, 'utf8'));
+	index.publicFiles.push('index.html/helper.js');
+	await writeFile(indexPath, JSON.stringify(index));
+	await buildExamples({ cwd: root });
+	await mkdir(join(root, '_site'));
+	await writeFile(join(root, '_site/retained.txt'), 'Previous working site.');
+	await expect(buildPages({ cwd: root })).rejects.toThrow(/collision/i);
+	expect(await readFile(join(root, '_site/retained.txt'), 'utf8')).toBe(
+		'Previous working site.',
 	);
 });
