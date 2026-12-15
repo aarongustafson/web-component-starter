@@ -7,6 +7,10 @@ import { format, resolveConfig } from 'prettier';
 
 const root = fileURLToPath(new NodeURL('../', import.meta.url));
 
+export function packageRelativePath(base, file) {
+	return relative(base, file).replaceAll('\\', '/');
+}
+
 async function packageFile(packageRoot, file, { allowMissing = false } = {}) {
 	if (
 		typeof file !== 'string' ||
@@ -95,7 +99,7 @@ export function escapeHTML(value) {
 
 function within(base, file) {
 	const target = resolve(base, file);
-	const path = relative(base, target);
+	const path = packageRelativePath(base, target);
 	if (isAbsolute(path) || path === '..' || path.startsWith('../')) {
 		throw new Error(`Example path escapes its root: ${file}`);
 	}
@@ -187,7 +191,7 @@ export async function buildExamples({
 	const base = resolve(cwd, 'examples');
 	const inputPaths = new Set();
 	const read = async (file) => {
-		const path = relative(cwd, within(base, file));
+		const path = packageRelativePath(cwd, within(base, file));
 		inputPaths.add(path);
 		return (await readPackageFiles(cwd, [path])).get(path).toString('utf8');
 	};
@@ -258,7 +262,7 @@ export async function buildExamples({
 				}
 				const localRead = (name) =>
 					read(
-						relative(
+						packageRelativePath(
 							base,
 							within(dirname(within(base, file)), name),
 						),
@@ -399,12 +403,12 @@ ${example.description}
 	);
 	for (const example of examples.values()) {
 		if (!example.documentPath) continue;
-		const documentOutput = relative(
+		const documentOutput = packageRelativePath(
 			cwd,
 			resolve(cwd, 'demo', example.documentPath),
 		);
 		let behaviorImport = example.behavior
-			? relative(
+			? packageRelativePath(
 					resolve(cwd, dirname(documentOutput)),
 					resolve(cwd, 'demo', example.behaviorPath),
 				)
@@ -469,7 +473,7 @@ ${behaviorImport ? `<script type="module">import { ${example.live.behavior.expor
 	);
 	const assetSources = new Map();
 	for (const asset of index.assets ?? []) {
-		const source = relative(cwd, within(base, asset.file));
+		const source = packageRelativePath(cwd, within(base, asset.file));
 		if (
 			typeof asset.output !== 'string' ||
 			!/^examples\/assets\/[\w./-]+$/.test(asset.output) ||

@@ -1,8 +1,12 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises';
-import { dirname, isAbsolute, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath, URL as NodeURL } from 'node:url';
 import { marked } from 'marked';
-import { readPackageFiles, readPublicFiles } from './build-examples.js';
+import {
+	packageRelativePath,
+	readPackageFiles,
+	readPublicFiles,
+} from './build-examples.js';
 
 const root = fileURLToPath(new NodeURL('../', import.meta.url));
 const publicFiles = [
@@ -47,7 +51,7 @@ export async function buildPages({ cwd = root } = {}) {
 		(entry) => entry.documentPath,
 	)) {
 		const path = example.documentPath;
-		const file = relative(cwd, resolve(cwd, 'demo', path));
+		const file = packageRelativePath(cwd, resolve(cwd, 'demo', path));
 		if (
 			isAbsolute(path) ||
 			!/^examples\/documents\/[a-z][a-z0-9-]*\.html$/.test(file)
@@ -71,7 +75,7 @@ export async function buildPages({ cwd = root } = {}) {
 		if (typeof path !== 'string' || isAbsolute(path))
 			throw new Error(`Invalid example behavior path: ${path}`);
 		const target = resolve(cwd, 'demo', path);
-		const confined = relative(resolve(cwd, 'examples'), target);
+		const confined = packageRelativePath(resolve(cwd, 'examples'), target);
 		if (
 			isAbsolute(confined) ||
 			confined === '..' ||
@@ -79,7 +83,7 @@ export async function buildPages({ cwd = root } = {}) {
 			!confined.endsWith('.js')
 		)
 			throw new Error(`Invalid example behavior path: ${path}`);
-		files.add(relative(cwd, target));
+		files.add(packageRelativePath(cwd, target));
 	}
 	const contents = await readPackageFiles(cwd, files);
 	for (const [file, bytes] of runtime) {

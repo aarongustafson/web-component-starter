@@ -57,7 +57,9 @@ registration is separate from mounting. Displayed source is not executed.
 The index's `publicFiles` is an explicit package-root-relative allowlist for
 runtime modules, their local dependencies, and API metadata needed by the site.
 Each declaration names one file, not a URL, glob, or directory. Destinations keep
-the same package-relative layout under the public root. Paths must resolve to
+the same package-relative layout under the public root. Catalog and manifest
+paths use `/` separators on every platform; native relative paths are normalized
+before validation and emission. Paths must resolve to
 confined ordinary files, not symlinks, development dependencies, package metadata,
 authoring inputs, or scripts/tests. Missing files and symlinked path segments are
 errors.
