@@ -1,6 +1,10 @@
 # Agent instructions
 
 Read [the demo editing guide](demo/README.md) before changing demos or their tests.
+Author examples in [examples/](examples/README.md), then run
+`npm run examples:build`; do not edit the generated demo pages, example styles,
+behavior entry point, or catalog. Keep public runtime dependencies explicit in
+`examples/index.json` and npm package publication separate from Pages staging.
 
 - Shared demo assets and tests come from
   [web-component-starter](https://github.com/aarongustafson/web-component-starter).

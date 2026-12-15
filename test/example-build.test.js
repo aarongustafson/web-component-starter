@@ -1,0 +1,613 @@
+import { execFileSync } from 'node:child_process';
+import {
+	cp,
+	mkdir,
+	mkdtemp,
+	readFile,
+	rm,
+	symlink,
+	writeFile,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, expect, it } from 'vitest';
+import { buildExamples, selectSource } from '../scripts/build-examples.js';
+import { buildPages } from '../scripts/build-pages.js';
+
+const temporary = [];
+afterEach(async () => {
+	for (const root of temporary.splice(0))
+		await rm(root, { recursive: true, force: true });
+});
+
+async function fixture() {
+	const root = await mkdtemp(join(tmpdir(), 'starter-examples-'));
+	temporary.push(root);
+	for (const file of [
+		'examples',
+		'demo',
+		'package.json',
+		'README.md',
+		'LICENSE',
+		'index.js',
+		'define.js',
+		'COMPONENT-NAME.js',
+		'custom-elements.json',
+	])
+		await cp(file, join(root, file), { recursive: true });
+	return root;
+}
+
+it('keeps source coordinates and highlighting while using two-space indentation', () => {
+	const source = selectSource(
+		'<div>\n\t<x-test\n\t\tdata-value="a\tb"></x-test>\n</div>\n',
+		{ language: 'html', include: ['L2-L3'], highlight: ['L3'] },
+		'x-test',
+	);
+	expect(source.code).toBe('<x-test\n  data-value="a\tb"></x-test>');
+	expect(source.marked).toContain('<mark>');
+	expect(source.marked.replace(/<\/?mark>/g, '')).toContain('  data-value=');
+});
+
+it('highlights HTML component tags regardless of authored casing without changing source', () => {
+	const html = '<X-Test data-value="unchanged">Content</X-TEST>';
+	const source = selectSource(html, { language: 'html' }, 'x-test');
+	expect(source.code).toBe(html);
+	expect(source.marked).toBe(
+		'<mark>&lt;X-Test data-value=&quot;unchanged&quot;&gt;</mark>Content<mark>&lt;/X-TEST&gt;</mark>',
+	);
+});
+
+it.each([
+	{
+		root: '<html lang="en">',
+		lang: 'en',
+		dir: 'ltr',
+		outputLang: null,
+		outputDir: null,
+	},
+	{
+		root: '<html lang="en">',
+		lang: 'es',
+		dir: 'ltr',
+		outputLang: 'es',
+		outputDir: null,
+	},
+	{
+		root: '<html lang="en">',
+		lang: 'ar',
+		dir: 'rtl',
+		outputLang: 'ar',
+		outputDir: 'rtl',
+	},
+	{
+		root: '<html lang="ar" dir="rtl">',
+		lang: 'en',
+		dir: 'ltr',
+		outputLang: 'en',
+		outputDir: 'ltr',
+	},
+	{
+		root: "<html lang = 'AR' dir = 'RTL'>",
+		lang: 'ar',
+		dir: 'rtl',
+		outputLang: null,
+		outputDir: null,
+	},
+])(
+	'emits only language/direction overrides for $lang/$dir under $root',
+	async ({ root: htmlRoot, lang, dir, outputLang, outputDir }) => {
+		const root = await fixture();
+		const shellPath = join(root, 'examples/page.html');
+		await writeFile(
+			shellPath,
+			(await readFile(shellPath, 'utf8')).replace(
+				'<html lang="en">',
+				htmlRoot,
+			),
+		);
+		const metadataPath = join(root, 'examples/basic/example.json');
+		const metadata = JSON.parse(await readFile(metadataPath, 'utf8'));
+		metadata.lang = lang;
+		metadata.dir = dir;
+		await writeFile(metadataPath, JSON.stringify(metadata));
+		const outputs = await buildExamples({ cwd: root, write: false });
+		const template = document.createElement('template');
+		template.innerHTML = outputs.get('demo/index.html');
+		const example = template.content.querySelector('#basic-example');
+		expect(example.querySelector('pre').getAttribute('lang')).toBe(
+			outputLang,
+		);
+		expect(example.querySelector('pre').getAttribute('data-language')).toBe(
+			'html',
+		);
+		expect(example.querySelector('.demo').getAttribute('lang')).toBe(
+			outputLang,
+		);
+		expect(example.querySelector('.demo').getAttribute('dir')).toBe(
+			outputDir,
+		);
+		expect(example.querySelector('h2').hasAttribute('lang')).toBe(false);
+		const catalog = JSON.parse(outputs.get('examples/catalog.json'));
+		expect(catalog.examples[0].lang).toBe(lang);
+		expect(catalog.examples[0].dir).toBe(dir);
+	},
+);
+
+it('keeps generated examples current and the native fragment separate from display snippets', async () => {
+	const outputs = await buildExamples({ write: false });
+	for (const [file, contents] of outputs)
+		expect(await readFile(file), file).toEqual(Buffer.from(contents));
+	const catalog = JSON.parse(outputs.get('examples/catalog.json'));
+	expect(catalog.publicFiles).toContain('COMPONENT-NAME.js');
+	expect(catalog.publicFiles).toContain('custom-elements.json');
+	const example = catalog.examples.find(({ id }) => id === 'basic-example');
+	expect(example.html).toContain('<p>Content goes here</p>');
+	expect(example.sources[0].code).toContain('  <p>Content goes here</p>');
+	expect(example.sources[0].marked).toContain(
+		'<mark>&lt;COMPONENT-NAME&gt;</mark>',
+	);
+	expect(outputs.get('demo/index.html')).toContain('presentation="linear"');
+	expect(outputs.get('demo/esm.html')).toContain('id="manual-registration"');
+	expect(outputs.get('demo/unpkg.html')).toContain(
+		'id="automatic-registration"',
+	);
+});
+
+it('stages only declared public files, not authoring inputs or development dependencies', async () => {
+	const root = await fixture();
+	await writeFile(
+		join(root, 'README.md'),
+		`${await readFile(join(root, 'README.md'), 'utf8')}\n[Setup](SETUP.md)\n[Guide](demo/README.md)\n[Live demo](demo/index.html)\n`,
+	);
+	await buildExamples({ cwd: root });
+	const output = await buildPages({ cwd: root });
+	expect(await readFile(join(output, 'COMPONENT-NAME.js'), 'utf8')).toBe(
+		await readFile('COMPONENT-NAME.js', 'utf8'),
+	);
+	for (const file of [
+		'package.json',
+		'examples/catalog.json',
+		'examples/index.json',
+		'node_modules/prettier/package.json',
+	])
+		await expect(readFile(join(output, file))).rejects.toMatchObject({
+			code: 'ENOENT',
+		});
+	const readme = await readFile(join(output, 'index.html'), 'utf8');
+	const { repository } = JSON.parse(
+		await readFile(join(root, 'examples/index.json'), 'utf8'),
+	);
+	expect(readme).toContain('<!DOCTYPE html>');
+	expect(readme).toContain(
+		`https://github.com/${repository}/blob/main/SETUP.md`,
+	);
+	expect(readme).toContain(
+		`https://github.com/${repository}/blob/main/demo/README.md`,
+	);
+	expect(readme).not.toContain('href="demo/README.md"');
+	expect(readme).toContain('href="demo/index.html"');
+});
+
+it('keeps child styles, behavior, and binary assets out of the parent context', async () => {
+	const root = await fixture();
+	const indexPath = join(root, 'examples/index.json');
+	const index = JSON.parse(await readFile(indexPath, 'utf8'));
+	index.assets = [
+		{ file: 'sample.bin', output: 'examples/assets/sample.bin' },
+	];
+	await writeFile(indexPath, JSON.stringify(index));
+	const bytes = Buffer.from([255, 0, 128, 10]);
+	await writeFile(join(root, 'examples/sample.bin'), bytes);
+	const metadataPath = join(root, 'examples/basic/example.json');
+	const metadata = JSON.parse(await readFile(metadataPath, 'utf8'));
+	metadata.live = {
+		...metadata.live,
+		context: 'document',
+		registration: 'registration.html',
+		styles: ['document.css'],
+		behavior: { file: 'behavior.js', export: 'mount' },
+	};
+	metadata.frame = {
+		title: 'Independent example',
+		openLabel: 'Open separately',
+		height: 480,
+	};
+	metadata.storybook = false;
+	await writeFile(metadataPath, JSON.stringify(metadata));
+	await writeFile(
+		join(root, 'examples/basic/registration.html'),
+		'<script type="module" src="../../define.js"></script>',
+	);
+	await writeFile(
+		join(root, 'examples/basic/document.css'),
+		'.child-only { color: CanvasText; }',
+	);
+	await writeFile(
+		join(root, 'examples/basic/behavior.js'),
+		'export function mount() { return () => {}; }\n',
+	);
+	const outputs = await buildExamples({ cwd: root });
+	expect(outputs.get('demo/index.html')).toContain(
+		'src="../examples/documents/basic-example.html"',
+	);
+	expect(outputs.get('demo/index.html')).not.toContain('srcdoc=');
+	expect(outputs.get('demo/styles.css')).not.toContain('.child-only');
+	expect(outputs.get('demo/example-behaviors.js')).not.toContain(
+		'basic/behavior.js',
+	);
+	const child = outputs.get('examples/documents/basic-example.html');
+	expect(child).toContain('.child-only');
+	expect(child).toContain('../basic/behavior.js');
+	expect(child).toContain('mount(document.body)');
+	expect(outputs.get('examples/assets/sample.bin')).toEqual(bytes);
+	const output = await buildPages({ cwd: root });
+	expect(await readFile(join(output, 'examples/assets/sample.bin'))).toEqual(
+		bytes,
+	);
+	expect(
+		await readFile(
+			join(output, 'examples/documents/basic-example.html'),
+			'utf8',
+		),
+	).toBe(child);
+});
+
+it('rejects unsafe and missing public inputs before replacing a previous stage', async () => {
+	const root = await fixture();
+	await mkdir(join(root, '_site'));
+	await writeFile(join(root, '_site/retained.txt'), 'Previous working site.');
+	const indexPath = join(root, 'examples/index.json');
+	const index = JSON.parse(await readFile(indexPath, 'utf8'));
+	for (const path of [
+		'../package.json',
+		'node_modules/prettier/package.json',
+		'examples/index.json',
+		'package.json',
+		'missing.js',
+	]) {
+		index.publicFiles = [path];
+		await writeFile(indexPath, JSON.stringify(index));
+		await expect(buildExamples({ cwd: root })).rejects.toThrow();
+		expect(await readFile(join(root, '_site/retained.txt'), 'utf8')).toBe(
+			'Previous working site.',
+		);
+	}
+});
+
+it('version updates rebuild catalog and registration while retaining publishing hooks', async () => {
+	const root = await fixture();
+	await mkdir(join(root, 'scripts'));
+	for (const file of ['build-examples.js', 'update-demo-versions.js'])
+		await cp(`scripts/${file}`, join(root, 'scripts', file));
+	const registrationPath = join(root, 'examples/esm/registration.html');
+	const originalPackage = JSON.parse(
+		await readFile(join(root, 'package.json'), 'utf8'),
+	);
+	await writeFile(
+		registrationPath,
+		(await readFile(registrationPath, 'utf8')).replace(
+			`@${originalPackage.version}/`,
+			'@0.0.2-beta.0+build.1/',
+		),
+	);
+	const metadataPath = join(root, 'examples/basic/example.json');
+	const metadata = JSON.parse(await readFile(metadataPath, 'utf8'));
+	metadata.live = {
+		...metadata.live,
+		context: 'document',
+		registration: 'registration.html',
+	};
+	metadata.sources = [{ file: 'registration.html', language: 'html' }];
+	await cp(registrationPath, join(root, 'examples/basic/registration.html'));
+	metadata.frame = {
+		title: 'Versioned document',
+		openLabel: 'Open separately',
+		height: 480,
+	};
+	await writeFile(metadataPath, JSON.stringify(metadata));
+	execFileSync('git', ['init', '--quiet'], { cwd: root });
+	await buildExamples({ cwd: root });
+	execFileSync('git', ['add', '.'], { cwd: root });
+	const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+	pkg.version = '0.0.2';
+	await writeFile(join(root, 'package.json'), JSON.stringify(pkg));
+	execFileSync(process.execPath, ['scripts/update-demo-versions.js'], {
+		cwd: root,
+	});
+
+	const outputs = await buildExamples({ cwd: root, stage: true });
+	expect(
+		await readFile(join(root, 'examples/esm/registration.html'), 'utf8'),
+	).toContain('@0.0.2/');
+	expect(
+		JSON.parse(await readFile(join(root, 'examples/catalog.json'), 'utf8'))
+			.component.version,
+	).toBe('0.0.2');
+	expect(pkg.scripts.version).toContain('git add');
+	expect(pkg.scripts.version).toContain('examples:build');
+	expect(pkg.scripts.version).toContain('--stage');
+	expect(pkg.scripts.postversion).toBe('git push --follow-tags');
+	for (const file of [
+		'demo/index.html',
+		'demo/esm.html',
+		'examples/documents/basic-example.html',
+		'examples/catalog.json',
+	]) {
+		const staged = execFileSync('git', ['show', `:${file}`], {
+			cwd: root,
+			encoding: 'utf8',
+		});
+		expect(staged).toBe(outputs.get(file));
+		expect(staged).toContain('@0.0.2/');
+		expect(staged).not.toContain('beta');
+	}
+});
+
+it('refreshes prerelease URLs in generated snippets independently of authored source updates', async () => {
+	const root = await fixture();
+	const packagePath = join(root, 'package.json');
+	const pkg = JSON.parse(await readFile(packagePath, 'utf8'));
+	const path = join(root, 'examples/esm/registration.html');
+	await writeFile(
+		path,
+		(await readFile(path, 'utf8')).replace(
+			`@${pkg.version}/`,
+			'@9.8.7-rc.2+build.3/',
+		),
+	);
+	pkg.version = '2.3.4';
+	await writeFile(packagePath, JSON.stringify(pkg));
+	const outputs = await buildExamples({ cwd: root });
+	expect(outputs.get('demo/esm.html')).not.toContain('rc.2');
+	expect(outputs.get('demo/esm.html')).toContain('@2.3.4/');
+});
+
+it('refuses symlinked public runtime files instead of staging their targets', async () => {
+	const root = await fixture();
+	await rm(join(root, 'COMPONENT-NAME.js'));
+	await symlink(join(root, 'define.js'), join(root, 'COMPONENT-NAME.js'));
+	await expect(buildExamples({ cwd: root })).rejects.toThrow(
+		/ordinary files/,
+	);
+});
+
+it('mounts only behavior roots present on the current demo page', async () => {
+	const root = await fixture();
+	for (const name of ['basic', 'attribute']) {
+		const path = join(root, `examples/${name}/example.json`);
+		const metadata = JSON.parse(await readFile(path, 'utf8'));
+		metadata.live.behavior = { file: 'behavior.js', export: 'mount' };
+		await writeFile(path, JSON.stringify(metadata));
+		await writeFile(
+			join(root, `examples/${name}/behavior.js`),
+			'export function mount(root) { root.mounts++; }\n',
+		);
+	}
+	await buildExamples({ cwd: root });
+	execFileSync(
+		process.execPath,
+		[
+			'--input-type=module',
+			'-e',
+			`import assert from 'node:assert/strict';
+const root = { mounts: 0 };
+globalThis.document = {
+	querySelector(selector) {
+		return selector === '#attribute-example .demo' ? root : null;
+	},
+};
+await import('./demo/example-behaviors.js');
+assert.equal(root.mounts, 1);`,
+		],
+		{ cwd: root },
+	);
+});
+
+it('retains a legacy catalog without publicFiles but refuses generic staging before writes', async () => {
+	const root = await fixture();
+	const path = join(root, 'examples/index.json');
+	const index = JSON.parse(await readFile(path, 'utf8'));
+	delete index.publicFiles;
+	await writeFile(path, JSON.stringify(index));
+	const outputs = await buildExamples({ cwd: root });
+	expect(JSON.parse(outputs.get('examples/catalog.json'))).not.toHaveProperty(
+		'publicFiles',
+	);
+	await mkdir(join(root, '_site'));
+	await writeFile(join(root, '_site/retained.txt'), 'Previous working site.');
+	await expect(buildPages({ cwd: root })).rejects.toThrow(/publicFiles/);
+	expect(await readFile(join(root, '_site/retained.txt'), 'utf8')).toBe(
+		'Previous working site.',
+	);
+});
+
+it('accepts an explicitly empty publicFiles array without discovering runtime files', async () => {
+	const root = await fixture();
+	const path = join(root, 'examples/index.json');
+	const index = JSON.parse(await readFile(path, 'utf8'));
+	index.publicFiles = [];
+	await writeFile(path, JSON.stringify(index));
+	await writeFile(join(root, 'examples/register-local.html'), '');
+	const outputs = await buildExamples({ cwd: root });
+	expect(
+		JSON.parse(outputs.get('examples/catalog.json')).publicFiles,
+	).toEqual([]);
+	const output = await buildPages({ cwd: root });
+	expect(await readFile(join(output, 'demo/index.html'), 'utf8')).toContain(
+		'Content goes here',
+	);
+	await expect(readFile(join(output, 'index.js'))).rejects.toMatchObject({
+		code: 'ENOENT',
+	});
+});
+
+it.each([
+	'demo/styles.css',
+	'examples/basic/behavior.js',
+	'examples/assets/sample.js',
+])(
+	'refuses symlinked staged input %s before replacing a previous stage',
+	async (file) => {
+		const root = await fixture();
+		const indexPath = join(root, 'examples/index.json');
+		const index = JSON.parse(await readFile(indexPath, 'utf8'));
+		index.assets = [
+			{ file: 'sample.js', output: 'examples/assets/sample.js' },
+		];
+		await writeFile(indexPath, JSON.stringify(index));
+		await writeFile(
+			join(root, 'examples/sample.js'),
+			'export const value = 1;',
+		);
+		const path = join(root, 'examples/basic/example.json');
+		const metadata = JSON.parse(await readFile(path, 'utf8'));
+		metadata.live.behavior = { file: 'behavior.js', export: 'mount' };
+		await writeFile(path, JSON.stringify(metadata));
+		await writeFile(
+			join(root, 'examples/basic/behavior.js'),
+			'export function mount() { return () => {}; }',
+		);
+		await buildExamples({ cwd: root });
+		await mkdir(join(root, '_site'));
+		await writeFile(
+			join(root, '_site/retained.txt'),
+			'Previous working site.',
+		);
+		const external = await mkdtemp(
+			join(tmpdir(), 'starter-external-input-'),
+		);
+		temporary.push(external);
+		await writeFile(
+			join(external, 'synthetic.js'),
+			'export const outside = true;',
+		);
+		await rm(join(root, file));
+		await symlink(join(external, 'synthetic.js'), join(root, file));
+		await expect(buildPages({ cwd: root })).rejects.toThrow(
+			/ordinary files/,
+		);
+		expect(await readFile(join(root, '_site/retained.txt'), 'utf8')).toBe(
+			'Previous working site.',
+		);
+	},
+);
+
+it.each([false, true])(
+	'preflights authored behavior and asset output collisions (same-file declaration: %s)',
+	async (sameFile) => {
+		const root = await fixture();
+		await cp(join(root, 'examples/basic'), join(root, 'examples/assets'), {
+			recursive: true,
+		});
+		const path = join(root, 'examples/assets/example.json');
+		const metadata = JSON.parse(await readFile(path, 'utf8'));
+		metadata.live.behavior = { file: 'behavior.js', export: 'mount' };
+		await writeFile(path, JSON.stringify(metadata));
+		const behaviorPath = join(root, 'examples/assets/behavior.js');
+		const behavior = 'export function mount() { return () => {}; }\n';
+		await writeFile(behaviorPath, behavior);
+		await writeFile(
+			join(root, 'examples/replacement.js'),
+			'export const unrelated = true;',
+		);
+		const indexPath = join(root, 'examples/index.json');
+		const index = JSON.parse(await readFile(indexPath, 'utf8'));
+		index.pages[0].sections[0].example = 'assets/example.json';
+		const asset = {
+			file: sameFile ? 'assets/behavior.js' : 'replacement.js',
+			output: 'examples/assets/behavior.js',
+		};
+		index.assets = sameFile ? [asset, asset] : [asset];
+		await writeFile(indexPath, JSON.stringify(index));
+		const previousDemo = await readFile(
+			join(root, 'demo/index.html'),
+			'utf8',
+		);
+		if (sameFile) {
+			await buildExamples({ cwd: root });
+			const output = await buildPages({ cwd: root });
+			expect(await readFile(join(output, asset.output), 'utf8')).toBe(
+				behavior,
+			);
+		} else {
+			await expect(buildExamples({ cwd: root })).rejects.toThrow(
+				/collision/i,
+			);
+			expect(await readFile(join(root, 'demo/index.html'), 'utf8')).toBe(
+				previousDemo,
+			);
+		}
+		expect(await readFile(behaviorPath, 'utf8')).toBe(behavior);
+	},
+);
+
+it('refuses symlinked compiler destinations before writing any generated output', async () => {
+	const root = await fixture();
+	const external = await mkdtemp(join(tmpdir(), 'starter-external-output-'));
+	temporary.push(external);
+	const target = join(external, 'synthetic.css');
+	await writeFile(target, 'Retain this external file.');
+	const previousDemo = await readFile(join(root, 'demo/index.html'), 'utf8');
+	await rm(join(root, 'demo/styles.css'));
+	await symlink(target, join(root, 'demo/styles.css'));
+	await expect(buildExamples({ cwd: root })).rejects.toThrow(
+		/ordinary files/,
+	);
+	expect(await readFile(target, 'utf8')).toBe('Retain this external file.');
+	expect(await readFile(join(root, 'demo/index.html'), 'utf8')).toBe(
+		previousDemo,
+	);
+});
+
+it.each([false, true])(
+	'refuses ancestor asset-file collisions before output writes (child first: %s)',
+	async (childFirst) => {
+		const root = await fixture();
+		const indexPath = join(root, 'examples/index.json');
+		const index = JSON.parse(await readFile(indexPath, 'utf8'));
+		const assets = [
+			{ file: 'parent.bin', output: 'examples/assets/folder' },
+			{ file: 'child.bin', output: 'examples/assets/folder/image.bin' },
+		];
+		index.assets = childFirst ? assets.toReversed() : assets;
+		await writeFile(indexPath, JSON.stringify(index));
+		await writeFile(join(root, 'examples/parent.bin'), Buffer.from([1]));
+		await writeFile(join(root, 'examples/child.bin'), Buffer.from([2]));
+		const previousDemo = await readFile(
+			join(root, 'demo/index.html'),
+			'utf8',
+		);
+		await expect(buildExamples({ cwd: root })).rejects.toThrow(
+			/collision/i,
+		);
+		expect(await readFile(join(root, 'demo/index.html'), 'utf8')).toBe(
+			previousDemo,
+		);
+		await expect(
+			readFile(join(root, 'examples/assets/folder')),
+		).rejects.toMatchObject({
+			code: 'ENOENT',
+		});
+	},
+);
+
+it('refuses runtime paths nested under a generated Pages file before replacing the stage', async () => {
+	const root = await fixture();
+	await mkdir(join(root, 'index.html'));
+	await writeFile(
+		join(root, 'index.html/helper.js'),
+		'export const value = 1;',
+	);
+	const indexPath = join(root, 'examples/index.json');
+	const index = JSON.parse(await readFile(indexPath, 'utf8'));
+	index.publicFiles.push('index.html/helper.js');
+	await writeFile(indexPath, JSON.stringify(index));
+	await buildExamples({ cwd: root });
+	await mkdir(join(root, '_site'));
+	await writeFile(join(root, '_site/retained.txt'), 'Previous working site.');
+	await expect(buildPages({ cwd: root })).rejects.toThrow(/collision/i);
+	expect(await readFile(join(root, '_site/retained.txt'), 'utf8')).toBe(
+		'Previous working site.',
+	);
+});

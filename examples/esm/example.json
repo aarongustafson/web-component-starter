@@ -1,0 +1,17 @@
+{
+	"id": "manual-registration",
+	"title": "Import and register the class",
+	"description": "description.html",
+	"lang": "en",
+	"dir": "ltr",
+	"storybook": false,
+	"labels": {
+		"code": "Import and register the class code",
+		"live": "Live example"
+	},
+	"live": { "html": "example.html" },
+	"sources": [
+		{ "file": "registration.html", "language": "html" },
+		{ "file": "example.html", "language": "html" }
+	]
+}

@@ -1,0 +1,129 @@
+{
+	"schemaVersion": 1,
+	"repository": "aarongustafson/web-component-starter",
+	"component": {
+		"package": "@aarongustafson/COMPONENT-NAME",
+		"tagName": "COMPONENT-NAME",
+		"registrationExport": "./define.js",
+		"version": "0.0.1"
+	},
+	"styles": "/* Keep shared layout in demo/demo-shell.css; scope example styles here. */\n",
+	"publicFiles": [
+		"index.js",
+		"define.js",
+		"COMPONENT-NAME.js",
+		"custom-elements.json"
+	],
+	"examples": [
+		{
+			"id": "basic-example",
+			"title": "Preserve authored content",
+			"description": "<p>\n\tWrap native HTML in the component. The starter leaves this paragraph in the\n\tdocument without adding content or styles. Without JavaScript, the same\n\tparagraph remains visible.\n</p>\n",
+			"lang": "en",
+			"dir": "ltr",
+			"labels": {
+				"code": "Preserve authored content code",
+				"live": "Live example"
+			},
+			"live": { "html": "example.html" },
+			"sources": [
+				{
+					"file": "example.html",
+					"language": "html",
+					"code": "<COMPONENT-NAME>\n  <p>Content goes here</p>\n</COMPONENT-NAME>",
+					"marked": "<mark>&lt;COMPONENT-NAME&gt;</mark>\n  &lt;p&gt;Content goes here&lt;/p&gt;\n<mark>&lt;/COMPONENT-NAME&gt;</mark>"
+				}
+			],
+			"html": "<COMPONENT-NAME>\n\t<p>Content goes here</p>\n</COMPONENT-NAME>\n",
+			"styles": "",
+			"behavior": null,
+			"behaviorPath": null
+		},
+		{
+			"id": "attribute-example",
+			"title": "Set an example attribute",
+			"description": "<p>\n\tSet <code>example-attribute</code> to give <code>exampleAttribute</code> a\n\tvalue after registration. Assigning the property updates the attribute;\n\tassigning <code>null</code> or <code>undefined</code> removes it. This\n\texample does not change the paragraph or its appearance.\n</p>\n",
+			"lang": "en",
+			"dir": "ltr",
+			"labels": {
+				"code": "Set an example attribute code",
+				"live": "Live example"
+			},
+			"live": { "html": "example.html" },
+			"sources": [
+				{
+					"file": "example.html",
+					"language": "html",
+					"code": "<COMPONENT-NAME example-attribute=\"value\">\n  <p>Content with attributes</p>\n</COMPONENT-NAME>",
+					"marked": "<mark>&lt;COMPONENT-NAME example-attribute=&quot;value&quot;&gt;</mark>\n  &lt;p&gt;Content with attributes&lt;/p&gt;\n<mark>&lt;/COMPONENT-NAME&gt;</mark>"
+				}
+			],
+			"html": "<COMPONENT-NAME example-attribute=\"value\">\n\t<p>Content with attributes</p>\n</COMPONENT-NAME>\n",
+			"styles": "",
+			"behavior": null,
+			"behaviorPath": null
+		},
+		{
+			"id": "manual-registration",
+			"title": "Import and register the class",
+			"description": "<p>\n\tThis import exposes the class without registering it. Register the element\n\tbefore using your component. The paragraph remains visible without\n\tJavaScript or if the import fails. The placeholder package will not load\n\tuntil you name and publish your component.\n</p>\n",
+			"lang": "en",
+			"dir": "ltr",
+			"storybook": false,
+			"labels": {
+				"code": "Import and register the class code",
+				"live": "Live example"
+			},
+			"live": { "html": "example.html" },
+			"sources": [
+				{
+					"file": "registration.html",
+					"language": "html",
+					"code": "<script type=\"module\">\n  import { ComponentNameElement } from 'https://esm.sh/@aarongustafson/COMPONENT-NAME@0.0.1/COMPONENT-NAME.js?bundle&target=es2022';\n\n  if (!customElements.get('COMPONENT-NAME')) {\n    customElements.define('COMPONENT-NAME', ComponentNameElement);\n  }\n</script>",
+					"marked": "<mark>&lt;script type=&quot;module&quot;&gt;\n  import { ComponentNameElement } from 'https://esm.sh/@aarongustafson/COMPONENT-NAME@0.0.1/COMPONENT-NAME.js?bundle&amp;target=es2022';\n\n  if (!customElements.get('COMPONENT-NAME')) {\n    customElements.define('COMPONENT-NAME', ComponentNameElement);\n  }\n&lt;/script&gt;</mark>"
+				},
+				{
+					"file": "example.html",
+					"language": "html",
+					"code": "<COMPONENT-NAME>\n  <p>Replace this markup once you customize COMPONENT-NAME.</p>\n</COMPONENT-NAME>",
+					"marked": "<mark>&lt;COMPONENT-NAME&gt;</mark>\n  &lt;p&gt;Replace this markup once you customize COMPONENT-NAME.&lt;/p&gt;\n<mark>&lt;/COMPONENT-NAME&gt;</mark>"
+				}
+			],
+			"html": "<COMPONENT-NAME>\n\t<p>Replace this markup once you customize COMPONENT-NAME.</p>\n</COMPONENT-NAME>\n",
+			"styles": "",
+			"behavior": null,
+			"behaviorPath": null
+		},
+		{
+			"id": "automatic-registration",
+			"title": "Import and call the registration helper",
+			"description": "<p>\n\tThe helper registers the default element name and leaves an existing\n\tregistration in place. The paragraph remains visible without JavaScript or\n\tif the import fails. The placeholder package will not load until you name\n\tand publish your component.\n</p>\n",
+			"lang": "en",
+			"dir": "ltr",
+			"storybook": false,
+			"labels": {
+				"code": "Import and call the registration helper code",
+				"live": "Live example"
+			},
+			"live": { "html": "example.html" },
+			"sources": [
+				{
+					"file": "registration.html",
+					"language": "html",
+					"code": "<script type=\"module\">\n  import { defineComponentName } from 'https://unpkg.com/@aarongustafson/COMPONENT-NAME@latest/define.js?module';\n\n  defineComponentName();\n</script>",
+					"marked": "<mark>&lt;script type=&quot;module&quot;&gt;\n  import { defineComponentName } from 'https://unpkg.com/@aarongustafson/COMPONENT-NAME@latest/define.js?module';\n\n  defineComponentName();\n&lt;/script&gt;</mark>"
+				},
+				{
+					"file": "example.html",
+					"language": "html",
+					"code": "<COMPONENT-NAME>\n  <p>Replace this markup once you customize COMPONENT-NAME.</p>\n</COMPONENT-NAME>",
+					"marked": "<mark>&lt;COMPONENT-NAME&gt;</mark>\n  &lt;p&gt;Replace this markup once you customize COMPONENT-NAME.&lt;/p&gt;\n<mark>&lt;/COMPONENT-NAME&gt;</mark>"
+				}
+			],
+			"html": "<COMPONENT-NAME>\n\t<p>Replace this markup once you customize COMPONENT-NAME.</p>\n</COMPONENT-NAME>\n",
+			"styles": "",
+			"behavior": null,
+			"behaviorPath": null
+		}
+	]
+}

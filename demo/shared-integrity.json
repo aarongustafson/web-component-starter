@@ -2,7 +2,7 @@
 	".github/instructions/demo.instructions.md": "f5fe237b74884699e958d4d2825ab91656511406e6990cb4a6a63add10532ef9",
 	"demo/README.md": "4d88584b2277ab1f0ddb953981f56bf13e66d61564640e8fa57a626cd8ba873b",
 	"demo/shared-files.json": "91bc9fe00d714b68a16f8e401ddebb39753dd026d98016461a0d9170a3f3e3bb",
-	"demo/demo-shell.css": "428dff02635c350371a5e975b7073b1752c4383523645880a0d94b41006caec2",
+	"demo/demo-shell.css": "e078f0308d93e7ff2801beeb9d05d449012674ec3c5709b1db33b686a9a0afbf",
 	"demo/code-examples.js": "057af08fd76ac14071288dfef352ea753b51e0ed186f8a140ef631f362704622",
 	"test/demo-layout.test.js": "5a7afd9b8a12ab1676c23287fa1d129136c94cae5141e89f7bb61e26912863ad",
 	"test/demo-enhancement.test.js": "6d158dcf2ccfb0f301765e52fa09adee71c1c9a14810190de622876ad83357a2",

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 	<head>
-		<meta charset="utf-8" />
+		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<title>COMPONENT-NAME via esm.sh</title>
 		<link rel="stylesheet" href="./demo-shell.css" />
@@ -10,17 +10,23 @@
 	<body data-demo-page="full" data-syntax-theme="github">
 		<a class="skip-link" href="#main">Skip to examples</a>
 		<header>
-			<h1>&lt;COMPONENT-NAME&gt; via esm.sh</h1>
-			<p>
-				This page loads the component class from <code>esm.sh</code> and
-				registers it manually.
-			</p>
+			<p class="eyebrow">Web component / esm</p>
+			<h1>&lt;COMPONENT-NAME&gt;</h1>
+			<div class="lede">
+				<a
+					href="https://github.com/aarongustafson/web-component-starter#readme"
+					>README and API documentation</a
+				>
+			</div>
 			<nav aria-label="Component resources">
-				<a href="./index.html">Local examples</a>
 				<a
 					href="https://github.com/aarongustafson/COMPONENT-NAME/blob/main/README.md"
 					>Read the README</a
 				>
+				<a href="https://github.com/aarongustafson/COMPONENT-NAME"
+					>View on GitHub</a
+				>
+				<a href="./index.html">All examples</a>
 				<a href="./unpkg.html">unpkg example</a>
 			</nav>
 			<div
@@ -68,12 +74,13 @@
 			<section class="demo-section" id="manual-registration">
 				<h2>Import and register the class</h2>
 				<p>
-					Import the class from a specific package version, then
-					register the element. The authored paragraph remains visible
-					if JavaScript is disabled or the CDN import fails. The
-					placeholder package won’t load until you name and publish
-					your component.
+					This import exposes the class without registering it.
+					Register the element before using your component. The
+					paragraph remains visible without JavaScript or if the
+					import fails. The placeholder package will not load until
+					you name and publish your component.
 				</p>
+
 				<div class="code-demo-pair">
 					<tabbed-interface data-demo-tabs presentation="linear">
 						<h3 data-demo-tab="code" hidden>Code</h3>
@@ -84,16 +91,16 @@
 							data-label="HTML"
 						>
 							<pre
-								aria-label="Import and register the class code 1"
 								tabindex="0"
-							><code>&lt;script type="module"&gt;
-  <mark>import { ComponentNameElement } from
-    'https://esm.sh/@aarongustafson/COMPONENT-NAME@0.0.1/COMPONENT-NAME.js?bundle&amp;target=es2022';</mark>
+								aria-label="Import and register the class code"
+								data-language="html"
+							><code><mark>&lt;script type=&quot;module&quot;&gt;
+  import { ComponentNameElement } from 'https://esm.sh/@aarongustafson/COMPONENT-NAME@0.0.1/COMPONENT-NAME.js?bundle&amp;target=es2022';
 
-  if (!<mark>customElements.get('COMPONENT-NAME')</mark>) {
-    <mark>customElements.define('COMPONENT-NAME', ComponentNameElement);</mark>
+  if (!customElements.get('COMPONENT-NAME')) {
+    customElements.define('COMPONENT-NAME', ComponentNameElement);
   }
-&lt;/script&gt;
+&lt;/script&gt;</mark>
 
 <mark>&lt;COMPONENT-NAME&gt;</mark>
   &lt;p&gt;Replace this markup once you customize COMPONENT-NAME.&lt;/p&gt;
@@ -118,7 +125,6 @@
 				<a href="https://github.com/aarongustafson">Aaron Gustafson</a>.
 			</p>
 		</footer>
-
 		<script type="module">
 			import { ComponentNameElement } from 'https://esm.sh/@aarongustafson/COMPONENT-NAME@0.0.1/COMPONENT-NAME.js?bundle&target=es2022';
 
@@ -126,6 +132,7 @@
 				customElements.define('COMPONENT-NAME', ComponentNameElement);
 			}
 		</script>
+
 		<script type="module" src="./code-examples.js"></script>
 	</body>
 </html>

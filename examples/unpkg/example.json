@@ -1,0 +1,17 @@
+{
+	"id": "automatic-registration",
+	"title": "Import and call the registration helper",
+	"description": "description.html",
+	"lang": "en",
+	"dir": "ltr",
+	"storybook": false,
+	"labels": {
+		"code": "Import and call the registration helper code",
+		"live": "Live example"
+	},
+	"live": { "html": "example.html" },
+	"sources": [
+		{ "file": "registration.html", "language": "html" },
+		{ "file": "example.html", "language": "html" }
+	]
+}

@@ -1,0 +1,592 @@
+import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { resolve, dirname, relative, isAbsolute, basename } from 'node:path';
+import { fileURLToPath, URL as NodeURL } from 'node:url';
+import { format, resolveConfig } from 'prettier';
+
+const root = fileURLToPath(new NodeURL('../', import.meta.url));
+
+export function packageRelativePath(base, file) {
+	return relative(base, file).replaceAll('\\', '/');
+}
+
+export function assertFileDestinations(files) {
+	const paths = new Set(files);
+	for (const file of paths) {
+		const parts = file.split('/');
+		while (parts.length > 1) {
+			parts.pop();
+			const parent = parts.join('/');
+			if (paths.has(parent))
+				throw new Error(
+					`File/directory destination collision: ${parent} and ${file}`,
+				);
+		}
+	}
+}
+
+async function packageFile(packageRoot, file, { allowMissing = false } = {}) {
+	if (
+		typeof file !== 'string' ||
+		!/^[\w.-]+(?:\/[\w.-]+)*$/.test(file) ||
+		file.split('/').some((part) => part.startsWith('.'))
+	)
+		throw new Error(`Invalid package file path: ${file}`);
+	let path = packageRoot;
+	const parts = file.split('/');
+	for (const [index, part] of parts.entries()) {
+		path = resolve(path, part);
+		let stat;
+		try {
+			stat = await lstat(path);
+		} catch (error) {
+			if (allowMissing && error.code === 'ENOENT')
+				return within(packageRoot, file);
+			throw error;
+		}
+		if (
+			stat.isSymbolicLink() ||
+			(index === parts.length - 1 ? !stat.isFile() : !stat.isDirectory())
+		)
+			throw new Error(
+				`Package paths must be ordinary files/directories: ${file}`,
+			);
+	}
+	return within(packageRoot, await realpath(path));
+}
+
+export async function readPackageFiles(cwd, files) {
+	const packageRoot = await realpath(cwd);
+	const contents = new Map();
+	for (const file of new Set(files))
+		contents.set(
+			file,
+			await readFile(await packageFile(packageRoot, file)),
+		);
+	return contents;
+}
+
+export async function readPublicFiles(cwd, files) {
+	if (!Array.isArray(files))
+		throw new Error(
+			'Declare an explicit publicFiles array for Pages staging.',
+		);
+	for (const file of files) {
+		if (
+			typeof file !== 'string' ||
+			!/^[\w.-]+(?:\/[\w.-]+)*$/.test(file) ||
+			file
+				.split('/')
+				.some(
+					(part) =>
+						part.startsWith('.') ||
+						[
+							'node_modules',
+							'test',
+							'scripts',
+							'examples',
+							'demo',
+							'_site',
+						].includes(part),
+				) ||
+			/(?:^|\/)package(?:-lock)?\.json$/.test(file) ||
+			!(
+				file === 'README.md' ||
+				file === 'LICENSE' ||
+				/\.(?:js|json|css|svg|png|jpe?g|webp|avif|gif|woff2?|wasm)$/.test(
+					file,
+				)
+			)
+		)
+			throw new Error(`Invalid public file path: ${file}`);
+	}
+	return readPackageFiles(cwd, files);
+}
+
+export function escapeHTML(value) {
+	return String(value)
+		.replaceAll('&', '&amp;')
+		.replaceAll('<', '&lt;')
+		.replaceAll('>', '&gt;')
+		.replaceAll('"', '&quot;');
+}
+
+function within(base, file) {
+	const target = resolve(base, file);
+	const path = packageRelativePath(base, target);
+	if (isAbsolute(path) || path === '..' || path.startsWith('../')) {
+		throw new Error(`Example path escapes its root: ${file}`);
+	}
+	return target;
+}
+
+function rangeLines(ranges, count) {
+	if (!Array.isArray(ranges) || !ranges.length)
+		throw new Error('Expected nonempty source ranges.');
+	let previous = 0;
+	return ranges.flatMap((range) => {
+		const match = /^L([1-9]\d*)(?:-L([1-9]\d*))?$/.exec(range);
+		const first = Number(match?.[1]);
+		const last = Number(match?.[2] ?? match?.[1]);
+		if (!match || first <= previous || last < first || last > count)
+			throw new Error(`Invalid source range: ${range}`);
+		previous = last;
+		return Array.from(
+			{ length: last - first + 1 },
+			(_, index) => first + index,
+		);
+	});
+}
+
+export function selectSource(text, source, tag) {
+	const lines = text.replace(/\r?\n$/, '').split(/\r?\n/);
+	const included = source.include
+		? rangeLines(source.include, lines.length)
+		: lines.map((_, index) => index + 1);
+	const highlighted = source.highlight
+		? rangeLines(source.highlight, lines.length)
+		: [];
+	if (highlighted.some((line) => !included.includes(line)))
+		throw new Error('Highlight lines must be included.');
+	const selected = included.map((line) =>
+		lines[line - 1].replace(/^[\t ]+/, (indent) =>
+			indent.replaceAll('\t', '  '),
+		),
+	);
+	const indentation = Math.min(
+		...selected
+			.filter((line) => line.trim())
+			.map((line) => /^\s*/.exec(line)[0].length),
+	);
+	const dedented = selected.map((line) =>
+		line.trim() ? line.slice(indentation) : line,
+	);
+	const code = dedented.join('\n');
+	const mask = new Uint8Array(code.length);
+	let offset = 0;
+	for (let index = 0; index < dedented.length; index++) {
+		if (highlighted.includes(included[index]))
+			mask.fill(1, offset, offset + dedented[index].length);
+		offset += dedented[index].length + 1;
+	}
+	const wholeFile =
+		!source.highlight &&
+		(source.language !== 'html' || source.registration);
+	if (wholeFile) mask.fill(1);
+	const signature = new RegExp(
+		`</?${tag}(?=[\\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>`,
+		'gi',
+	);
+	if (source.language === 'html') {
+		for (const match of code.matchAll(signature))
+			mask.fill(1, match.index, match.index + match[0].length);
+	}
+	let marked = '';
+	let active = false;
+	for (let index = 0; index < code.length; index++) {
+		const next = Boolean(mask[index]);
+		if (next !== active) marked += next ? '<mark>' : '</mark>';
+		active = next;
+		marked += escapeHTML(code[index]);
+	}
+	if (active) marked += '</mark>';
+	return { file: source.file, language: source.language, code, marked };
+}
+
+export async function buildExamples({
+	cwd = root,
+	write = true,
+	stage = false,
+} = {}) {
+	if (stage && !write)
+		throw new Error(
+			'Cannot stage generated examples without writing them.',
+		);
+	const base = resolve(cwd, 'examples');
+	const inputPaths = new Set();
+	const read = async (file) => {
+		const path = packageRelativePath(cwd, within(base, file));
+		inputPaths.add(path);
+		return (await readPackageFiles(cwd, [path])).get(path).toString('utf8');
+	};
+	const index = JSON.parse(await read('index.json'));
+	const pkg = JSON.parse(
+		(await readPackageFiles(cwd, ['package.json']))
+			.get('package.json')
+			.toString('utf8'),
+	);
+	if (
+		index.schemaVersion !== 1 ||
+		typeof index.repository !== 'string' ||
+		!/^[\w.-]+\/[\w.-]+$/.test(index.repository) ||
+		index.component.package !== pkg.name ||
+		(!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/.test(index.component.tagName) &&
+			!(
+				pkg.name === '@aarongustafson/COMPONENT-NAME' &&
+				index.component.tagName === 'COMPONENT-NAME'
+			))
+	)
+		throw new Error('Unsupported or mismatched example manifest.');
+	if (index.publicFiles !== undefined)
+		await readPublicFiles(cwd, index.publicFiles);
+	const versioned = (text) =>
+		text.replace(
+			new RegExp(
+				`(${pkg.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}@)\\d+\\.\\d+\\.\\d+(?:-[\\da-zA-Z.-]+)?(?:\\+[\\da-zA-Z.-]+)?/`,
+				'g',
+			),
+			`$1${pkg.version}/`,
+		);
+	const examples = new Map();
+	const commonStyles = (await Promise.all(index.styles.map(read))).join('\n');
+	for (const page of index.pages) {
+		for (const section of page.sections) {
+			for (const file of section.examples ?? [section.example]) {
+				if (examples.has(file)) continue;
+				const metadata = JSON.parse(await read(file));
+				if (!/^[a-z][a-z0-9-]*$/.test(metadata.id))
+					throw new Error(`Invalid example ID: ${metadata.id}`);
+				const documentContext = metadata.live.context === 'document';
+				if (
+					metadata.live.context &&
+					!['inline', 'document'].includes(metadata.live.context)
+				)
+					throw new Error(
+						`Unsupported example context: ${metadata.live.context}`,
+					);
+				if (
+					documentContext &&
+					(typeof metadata.frame?.title !== 'string' ||
+						!metadata.frame.title.trim() ||
+						typeof metadata.frame.openLabel !== 'string' ||
+						!metadata.frame.openLabel.trim() ||
+						!Number.isInteger(metadata.frame.height) ||
+						metadata.frame.height <= 0 ||
+						typeof metadata.live.registration !== 'string' ||
+						!metadata.live.registration.trim())
+				)
+					throw new Error(
+						`Document examples require frame title, openLabel, positive height, and live.registration: ${file}`,
+					);
+				if (
+					metadata.live.behavior &&
+					!/^[a-zA-Z_$][\w$]*$/.test(metadata.live.behavior.export)
+				) {
+					throw new Error(`Invalid behavior export in ${file}.`);
+				}
+				const localRead = (name) =>
+					read(
+						packageRelativePath(
+							base,
+							within(dirname(within(base, file)), name),
+						),
+					);
+				const sources = [];
+				for (const source of metadata.sources) {
+					sources.push(
+						selectSource(
+							versioned(await localRead(source.file)),
+							{
+								...source,
+								registration:
+									basename(source.file) ===
+									'registration.html',
+							},
+							index.component.tagName,
+						),
+					);
+				}
+				examples.set(file, {
+					...metadata,
+					...(documentContext
+						? {
+								documentPath: `../examples/documents/${metadata.id}.html`,
+								registration: versioned(
+									await localRead(metadata.live.registration),
+								),
+							}
+						: {}),
+					html: await localRead(metadata.live.html),
+					description: await localRead(metadata.description),
+					styles: (
+						await Promise.all(
+							(metadata.live.styles ?? []).map(localRead),
+						)
+					).join('\n'),
+					behavior: metadata.live.behavior
+						? await localRead(metadata.live.behavior.file)
+						: null,
+					behaviorPath: metadata.live.behavior
+						? `../examples/${dirname(file)}/${metadata.live.behavior.file}`
+						: null,
+					sources,
+				});
+			}
+		}
+	}
+	const ids = [...examples.values()].map(({ id }) => id);
+	if (new Set(ids).size !== ids.length)
+		throw new Error('Duplicate example IDs.');
+	const options = (await resolveConfig(resolve(cwd, 'package.json'))) ?? {};
+	const pretty = (contents, parser) =>
+		format(contents, { ...options, parser });
+	const outputs = new Map();
+	const shell = await read('page.html');
+	const htmlRoot =
+		/<html\b(?:[^>"']|"[^"]*"|'[^']*')*>/i.exec(shell)?.[0] ?? '';
+	const rootAttribute = (name, fallback = '') => {
+		const match = new RegExp(
+			`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`,
+			'i',
+		).exec(htmlRoot);
+		return (
+			match?.[1] ??
+			match?.[2] ??
+			match?.[3] ??
+			fallback
+		).toLowerCase();
+	};
+	const pageLang = rootAttribute('lang');
+	const pageDir = rootAttribute('dir', 'ltr');
+	for (const page of index.pages) {
+		if (!/^demo\/(?:index|esm|unpkg)\.html$/.test(page.output))
+			throw new Error(`Unsupported demo output: ${page.output}`);
+		const render = (example, level) => {
+			const lang =
+				example.lang.toLowerCase() === pageLang
+					? ''
+					: ` lang="${escapeHTML(example.lang)}"`;
+			const dir =
+				example.dir.toLowerCase() === pageDir
+					? ''
+					: ` dir="${escapeHTML(example.dir)}"`;
+			const live = example.documentPath
+				? `<iframe src="${escapeHTML(example.documentPath)}" title="${escapeHTML(example.frame.title)}" height="${example.frame.height}" loading="lazy"></iframe>
+<p><a href="${escapeHTML(example.documentPath)}">${escapeHTML(example.frame.openLabel)}</a></p>`
+				: example.html;
+			const code = example.sources
+				.map((source) => {
+					if (source.language === 'css')
+						return `&lt;style&gt;\n${source.marked}\n&lt;/style&gt;`;
+					if (source.language === 'javascript') {
+						const setup =
+							example.live.behavior?.file === source.file
+								? `\n<mark>${escapeHTML(example.live.behavior.export)}(document);</mark>`
+								: '';
+						return `&lt;script type="module"&gt;\n${source.marked}${setup}\n&lt;/script&gt;`;
+					}
+					return source.marked;
+				})
+				.join('\n\n');
+			return `<section class="demo-section" id="${example.id}">
+<h${level}>${escapeHTML(example.title)}</h${level}>
+${example.description}
+<div class="code-demo-pair"><tabbed-interface data-demo-tabs presentation="linear">
+<h${level + 1} data-demo-tab="code" hidden>Code</h${level + 1}>
+<micro-lighter class="code-panel" language="html" controls="copy" data-label="HTML">
+<pre tabindex="0" aria-label="${escapeHTML(example.labels.code)}"${lang} data-language="html"><code>${code}</code></pre>
+</micro-lighter>
+<h${level + 1} data-demo-tab="live" hidden>Live example</h${level + 1}>
+<div class="demo" data-demo-label="${escapeHTML(example.labels.live)}"${lang}${dir}>${live}</div>
+</tabbed-interface></div></section>`;
+		};
+		const sections = page.sections.map((section) =>
+			section.example ? render(examples.get(section.example), 2) : null,
+		);
+		for (let i = 0; i < page.sections.length; i++) {
+			const section = page.sections[i];
+			if (section.example) continue;
+			sections[i] =
+				`<section id="${escapeHTML(section.id)}"><h2>${escapeHTML(section.title)}</h2>${await read(section.description)}${section.examples.map((file) => render(examples.get(file), 3)).join('\n')}</section>`;
+		}
+		const values = {
+			title: escapeHTML(page.title),
+			eyebrow: escapeHTML(page.eyebrow),
+			introduction: page.introduction
+				? await read(page.introduction)
+				: `<a href="https://github.com/${index.repository}#readme">README and API documentation</a>`,
+			navigation: index.pages
+				.filter((candidate) => candidate !== page)
+				.map(
+					(candidate) =>
+						`<a href="./${basename(candidate.output)}">${candidate.output.endsWith('index.html') ? 'All examples' : candidate.output.endsWith('esm.html') ? 'esm.sh example' : 'unpkg example'}</a>`,
+				)
+				.join('\n'),
+			content: `${page.notice ? await read(page.notice) : ''}\n${sections.join('\n')}`,
+			registration: versioned(await read(page.registration)),
+			behavior: page.sections.some((section) =>
+				(section.examples ?? [section.example]).some(
+					(file) =>
+						examples.get(file).behavior &&
+						!examples.get(file).documentPath,
+				),
+			)
+				? '<script type="module" src="./example-behaviors.js"></script>'
+				: '',
+		};
+		outputs.set(
+			page.output,
+			await pretty(
+				shell.replace(/\{\{(\w+)\}\}/g, (_, key) => {
+					if (!(key in values))
+						throw new Error(`Unknown page placeholder: ${key}`);
+					return values[key];
+				}),
+				'html',
+			),
+		);
+	}
+	const behaviors = [...examples.values()].filter(
+		(example) => example.behavior && !example.documentPath,
+	);
+	for (const example of examples.values()) {
+		if (!example.documentPath) continue;
+		const documentOutput = packageRelativePath(
+			cwd,
+			resolve(cwd, 'demo', example.documentPath),
+		);
+		let behaviorImport = example.behavior
+			? packageRelativePath(
+					resolve(cwd, dirname(documentOutput)),
+					resolve(cwd, 'demo', example.behaviorPath),
+				)
+			: null;
+		if (behaviorImport && !behaviorImport.startsWith('.'))
+			behaviorImport = `./${behaviorImport}`;
+		outputs.set(
+			documentOutput,
+			await pretty(
+				`<!doctype html>
+<html lang="${escapeHTML(example.lang)}" dir="${escapeHTML(example.dir)}">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHTML(example.frame.title)}</title>
+<style>${commonStyles}\n${example.styles}</style></head>
+<body><main>${example.html}</main>
+${example.registration}
+${behaviorImport ? `<script type="module">import { ${example.live.behavior.export} } from ${JSON.stringify(behaviorImport)};\n${example.live.behavior.export}(document.body);</script>` : ''}
+</body></html>`,
+				'html',
+			),
+		);
+	}
+	outputs.set(
+		'demo/example-behaviors.js',
+		await pretty(
+			behaviors
+				.map(
+					(example, i) =>
+						`import { ${example.live.behavior.export} as mount${i} } from ${JSON.stringify(example.behaviorPath)};\nconst root${i} = document.querySelector('#${example.id} .demo');\nif (root${i}) mount${i}(root${i});`,
+				)
+				.join('\n'),
+			'babel',
+		),
+	);
+	outputs.set(
+		'demo/styles.css',
+		await pretty(
+			`/* Generated by npm run examples:build. Edit examples/ instead. */\n${commonStyles}\n${[
+				...examples.values(),
+			]
+				.filter((example) => !example.documentPath)
+				.map((example) => example.styles)
+				.filter(Boolean)
+				.join('\n')}`,
+			'css',
+		),
+	);
+	outputs.set(
+		'examples/catalog.json',
+		await pretty(
+			JSON.stringify({
+				schemaVersion: 1,
+				repository: index.repository,
+				component: { ...index.component, version: pkg.version },
+				styles: commonStyles,
+				publicFiles: index.publicFiles,
+				examples: [...examples.values()],
+				...(index.assets?.length ? { assets: index.assets } : {}),
+			}),
+			'json',
+		),
+	);
+	const assetSources = new Map();
+	for (const asset of index.assets ?? []) {
+		const source = packageRelativePath(cwd, within(base, asset.file));
+		if (
+			typeof asset.output !== 'string' ||
+			!/^examples\/assets\/[\w./-]+$/.test(asset.output) ||
+			asset.output
+				.split('/')
+				.some((part) => !part || part === '.' || part === '..') ||
+			(outputs.has(asset.output) &&
+				assetSources.get(asset.output) !== source)
+		)
+			throw new Error(
+				`Invalid asset output or destination collision: ${asset.output}`,
+			);
+		assetSources.set(asset.output, source);
+		inputPaths.add(source);
+		outputs.set(
+			asset.output,
+			(await readPackageFiles(cwd, [source])).get(source),
+		);
+	}
+	for (const file of outputs.keys())
+		if (inputPaths.has(file) && assetSources.get(file) !== file)
+			throw new Error(
+				`Example input/output destination collision: ${file}`,
+			);
+	assertFileDestinations(outputs.keys());
+	const packageRoot = await realpath(cwd);
+	const destinations = new Map();
+	for (const file of outputs.keys())
+		destinations.set(
+			file,
+			await packageFile(packageRoot, file, { allowMissing: true }),
+		);
+	if (write) {
+		for (const [file, contents] of outputs) {
+			const target = destinations.get(file);
+			await mkdir(dirname(target), { recursive: true });
+			await writeFile(target, contents);
+		}
+	}
+	if (stage) execFileSync('git', ['add', '--', ...outputs.keys()], { cwd });
+	return outputs;
+}
+
+if (
+	process.argv[1] &&
+	resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+	const args = process.argv.slice(2);
+	if (
+		args.length > 1 ||
+		(args.length && !['--check', '--stage'].includes(args[0]))
+	)
+		throw new Error(
+			'Usage: node scripts/build-examples.js [--check|--stage]',
+		);
+	const check = args[0] === '--check';
+	const outputs = await buildExamples({
+		write: !check,
+		stage: args[0] === '--stage',
+	});
+	if (check) {
+		for (const [file, contents] of outputs) {
+			if (
+				!existsSync(resolve(root, file)) ||
+				!Buffer.from(await readFile(resolve(root, file))).equals(
+					Buffer.from(contents),
+				)
+			)
+				throw new Error(
+					`${file} is stale; run npm run examples:build.`,
+				);
+		}
+	}
+	console.log(
+		`${check ? 'Verified' : 'Built'} ${outputs.size} generated example outputs.`,
+	);
+}

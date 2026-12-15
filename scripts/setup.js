@@ -117,6 +117,7 @@ async function main() {
 		'index.js',
 		'define.js',
 		'custom-elements.json',
+		'test/example-build.test.js',
 		'test/setup.js',
 		'test/browser/component.spec.js',
 		'demo/index.html',
@@ -126,6 +127,22 @@ async function main() {
 		'CONTRIBUTING.md',
 		'WEB-COMPONENTS-BEST-PRACTICES.md',
 	];
+	const examplesDirectory = join(projectRoot, 'examples');
+	function exampleFiles(directory) {
+		return readdirSync(directory, { withFileTypes: true }).flatMap(
+			(entry) => {
+				const path = join(directory, entry.name);
+				return entry.isDirectory()
+					? exampleFiles(path)
+					: entry.isFile() &&
+						  /\.(?:html|json|js|css|md)$/.test(entry.name)
+						? [path.slice(projectRoot.length + 1)]
+						: [];
+			},
+		);
+	}
+	if (existsSync(examplesDirectory))
+		filesToUpdate.push(...exampleFiles(examplesDirectory));
 
 	// Update file contents
 	console.log('Updating files...');
@@ -136,6 +153,16 @@ async function main() {
 			console.log(`  ✓ ${file}`);
 		}
 	});
+	const exampleIndexPath = join(examplesDirectory, 'index.json');
+	if (existsSync(exampleIndexPath)) {
+		const exampleIndex = JSON.parse(readFileSync(exampleIndexPath, 'utf8'));
+		exampleIndex.repository = `aarongustafson/${componentName}`;
+		writeFileSync(
+			exampleIndexPath,
+			`${JSON.stringify(exampleIndex, null, '\t')}\n`,
+			'utf8',
+		);
+	}
 
 	// Generate README from template
 	console.log('Generating README from template...');
@@ -215,11 +242,23 @@ async function main() {
 
 	// Install dependencies
 	console.log('\n📦 Installing dependencies...\n');
+	let installed = false;
 	try {
 		execSync('npm install', { cwd: projectRoot, stdio: 'inherit' });
+		installed = true;
 	} catch (error) {
 		console.error(
 			'\n⚠️  Failed to install dependencies. Please run npm install manually.',
+		);
+	}
+	if (installed) {
+		execSync('npm run examples:build', {
+			cwd: projectRoot,
+			stdio: 'inherit',
+		});
+	} else {
+		throw new Error(
+			'Install dependencies and run npm run examples:build before continuing setup.',
 		);
 	}
 

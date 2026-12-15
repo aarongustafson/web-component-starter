@@ -12,14 +12,16 @@
 		<header>
 			<p class="eyebrow">Web component / Examples</p>
 			<h1>&lt;COMPONENT-NAME&gt;</h1>
-			<p class="lede">
-				COMPONENT_DESCRIPTION See the
-				<a
-					href="https://github.com/aarongustafson/COMPONENT-NAME/blob/main/README.md"
-					>README</a
-				>
-				for installation and API documentation.
-			</p>
+			<div class="lede">
+				<p>
+					COMPONENT_DESCRIPTION See the
+					<a
+						href="https://github.com/aarongustafson/COMPONENT-NAME/blob/main/README.md"
+						>README</a
+					>
+					for installation and API documentation.
+				</p>
+			</div>
 			<nav aria-label="Component resources">
 				<a
 					href="https://github.com/aarongustafson/COMPONENT-NAME/blob/main/README.md"
@@ -62,7 +64,6 @@
 				data-preference-failure-message="Your browser could not save or read the tabs preference. Your choice still applies on this page."
 			></p>
 		</header>
-
 		<main id="main" tabindex="-1">
 			<p
 				id="microlighter-status"
@@ -81,6 +82,7 @@
 					paragraph in the document without adding content or styles.
 					Without JavaScript, the same paragraph remains visible.
 				</p>
+
 				<div class="code-demo-pair">
 					<tabbed-interface data-demo-tabs presentation="linear">
 						<h3 data-demo-tab="code" hidden>Code</h3>
@@ -91,8 +93,9 @@
 							data-label="HTML"
 						>
 							<pre
-								aria-label="Preserve authored content code"
 								tabindex="0"
+								aria-label="Preserve authored content code"
+								data-language="html"
 							><code><mark>&lt;COMPONENT-NAME&gt;</mark>
   &lt;p&gt;Content goes here&lt;/p&gt;
 <mark>&lt;/COMPONENT-NAME&gt;</mark></code></pre>
@@ -106,7 +109,6 @@
 					</tabbed-interface>
 				</div>
 			</section>
-
 			<section class="demo-section" id="attribute-example">
 				<h2>Set an example attribute</h2>
 				<p>
@@ -114,8 +116,9 @@
 					<code>exampleAttribute</code> a value after registration.
 					Assigning the property updates the attribute; assigning
 					<code>null</code> or <code>undefined</code> removes it. This
-					example doesn’t change the paragraph or its appearance.
+					example does not change the paragraph or its appearance.
 				</p>
+
 				<div class="code-demo-pair">
 					<tabbed-interface data-demo-tabs presentation="linear">
 						<h3 data-demo-tab="code" hidden>Code</h3>
@@ -126,9 +129,10 @@
 							data-label="HTML"
 						>
 							<pre
-								aria-label="Set an example attribute code"
 								tabindex="0"
-							><code><mark>&lt;COMPONENT-NAME example-attribute="value"&gt;</mark>
+								aria-label="Set an example attribute code"
+								data-language="html"
+							><code><mark>&lt;COMPONENT-NAME example-attribute=&quot;value&quot;&gt;</mark>
   &lt;p&gt;Content with attributes&lt;/p&gt;
 <mark>&lt;/COMPONENT-NAME&gt;</mark></code></pre>
 						</micro-lighter>
@@ -141,33 +145,15 @@
 					</tabbed-interface>
 				</div>
 			</section>
-
-			<!-- API Reference -->
-			<section class="api-reference">
-				<h2>API Reference</h2>
-				<p>
-					For complete documentation of attributes, events, and
-					browser support, see the
-					<a
-						href="https://github.com/aarongustafson/COMPONENT-NAME/blob/main/README.md"
-						>README</a
-					>.
-				</p>
-			</section>
 		</main>
-
 		<footer>
 			<p>
 				Made with ❤️ by
 				<a href="https://github.com/aarongustafson">Aaron Gustafson</a>.
-				View the source on
-				<a href="https://github.com/aarongustafson/COMPONENT-NAME"
-					>GitHub</a
-				>.
 			</p>
 		</footer>
+		<script type="module" src="../define.js"></script>
 
-		<script src="../define.js" type="module"></script>
 		<script type="module" src="./code-examples.js"></script>
 	</body>
 </html>

@@ -87,7 +87,10 @@ Add tests to `test/your-component-name.test.js`. The template includes:
   success values for unavailable results.
 - Update the generated README.md with your component's API documentation
 - Update `custom-elements.json` with accurate metadata
-- Create examples in `demo/index.html`
+- Author examples under `examples/` and run `npm run examples:build`.
+  Setup substitutes example templates and retains their compiler and catalog.
+  Read `examples/README.md` for public runtime files, generated demo ownership,
+  binary assets, document context, and adapter integration.
 - In every displayed code example, wrap each escaped component opening and
   closing tag in its own inline `<mark>`. Mark component-specific API,
   import, and registration snippets too, including the CDN examples. Leave
@@ -150,12 +153,15 @@ Remove the one-time setup command and delete these template-specific files:
 
 ```bash
 npm pkg delete scripts.setup
-rm AGENTS.md
 rm SETUP.md
 rm README.tpl
 rm test/setup-guide.test.js
-rm -rf scripts/
+rm scripts/setup.js
 ```
+
+Keep `AGENTS.md` and the remaining `scripts/` files. The generated component
+still uses the example compiler, Pages builder, shared-demo integrity check,
+and version helper.
 
 These files are only for template setup and shouldn't be in your component repository.
 

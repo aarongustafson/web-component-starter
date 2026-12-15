@@ -135,9 +135,15 @@ npm run test:ui        # Open Vitest UI
 npm run test:coverage  # Generate coverage report
 npm run test:browser   # Check demo colors, keyboard focus, and layout in browsers
 npm run demo:check     # Check managed demo files against their integrity snapshot
+npm run examples:build # Rebuild static demos and the example catalog
+npm run pages:build    # Stage only declared public files under _site/
 npm run lint           # Check demo integrity, ESLint, and Prettier
 npm run format         # Apply ESLint fixes and Prettier formatting
 ```
+
+Edit [the example sources](examples/README.md), not generated demo pages.
+The compiler emits a separate example catalog for adapters such as Storybook;
+the Custom Elements Manifest remains the API reference.
 
 Install Playwright’s browser engines before running browser tests:
 
@@ -279,7 +285,7 @@ The publishing workflow uses [npm trusted publishing](https://docs.npmjs.com/tru
      - **Workflow filename**: `publish.yml` (stored in `.github/workflows/`)
      - **Environment**: Leave blank (unless you use GitHub environments)
 
-3. When you’re ready to publish, run `npm version patch` (or `minor`/`major`) from a clean working tree. npm updates the package version, runs the `version` script, and creates a commit and version tag. The script updates both esm.sh URLs in `demo/esm.html` and stages that file. The `postversion` script runs `git push --follow-tags`, pushing the commit and tag.
+3. When you’re ready to publish, run `npm version patch` (or `minor`/`major`) from a clean working tree. npm updates the package version, runs the `version` script, and creates a commit and version tag. The script updates the authored CDN registration, rebuilds every generated example output, and stages those files, including the catalog and any child documents or assets. The `postversion` script runs `git push --follow-tags`, pushing the commit and tag.
 
 The workflow runs on a pushed `v*` tag, not on a GitHub release. It verifies that
 the tag matches `package.json`, runs lint and unit tests, then publishes with
