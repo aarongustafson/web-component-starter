@@ -29,6 +29,7 @@ it('substitutes the generated element name in the retained styling guide', async
 		for (const file of [
 			'scripts/setup.js',
 			'WEB-COMPONENTS-BEST-PRACTICES.md',
+			'CONTRIBUTING.md',
 			'COMPONENT-NAME.js',
 			'COMPONENT-NAME.d.ts',
 			'test/COMPONENT-NAME.test.js',
@@ -92,10 +93,21 @@ require('node:module').syncBuiltinESMExports();
 		);
 		expect(guide).toContain('form-guide-fixture {');
 		expect(guide).toContain('form-guide-fixture[hidden] {');
+		expect(guide).toContain('"package": "global:"');
+		expect(guide).toContain('"name": "lang"');
+		expect(guide).toContain('Native attribute provenance');
 		expect(guide).not.toContain('COMPONENT-NAME');
 		const instructions = await readFile(join(root, 'AGENTS.md'), 'utf8');
 		expect(instructions).toContain('demo/README.md');
+		expect(instructions).toContain('manifest');
 		expect(instructions).not.toContain('This repository is a template');
+		const contributing = await readFile(
+			join(root, 'CONTRIBUTING.md'),
+			'utf8',
+		);
+		expect(contributing).toContain('Custom Elements Manifest');
+		expect(contributing).toContain('inheritedFrom');
+		expect(contributing).toContain('contract test');
 		expect(await readFile(join(root, 'demo/README.md'), 'utf8')).toContain(
 			'Managed files',
 		);

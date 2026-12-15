@@ -11,6 +11,11 @@ Read [the demo editing guide](demo/README.md) before changing demos or their tes
 - Keep component examples, translations, runtime code/styles, and
   component-specific regression tests local. Preserve progressive enhancement,
   native keyboard behavior, and authored content.
+- Keep Custom Elements Manifest metadata selective and behavior-focused. Document
+  only native attributes the runtime genuinely uses, preserve API provenance
+  with `inheritedFrom`, and follow the manifest guidance in
+  `WEB-COMPONENTS-BEST-PRACTICES.md`. Keep source/JSDoc and manifest descriptions
+  synchronized and add a focused contract test for manifest changes.
 - Work on a feature branch. Write a focused failing regression test first, then
   implement and run the applicable lint, unit, and browser checks. Do not weaken
   shared tests or edit provenance to obtain a pass.
