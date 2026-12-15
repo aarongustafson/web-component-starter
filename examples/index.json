@@ -1,5 +1,6 @@
 {
 	"schemaVersion": 1,
+	"repository": "aarongustafson/web-component-starter",
 	"component": {
 		"package": "@aarongustafson/COMPONENT-NAME",
 		"tagName": "COMPONENT-NAME",

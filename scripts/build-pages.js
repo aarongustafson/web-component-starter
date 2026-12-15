@@ -23,13 +23,20 @@ export async function buildPages({ cwd = root } = {}) {
 	);
 	if (catalog.schemaVersion !== 1)
 		throw new Error('Unsupported example catalog schema.');
+	if (
+		typeof catalog.repository !== 'string' ||
+		!/^[\w.-]+\/[\w.-]+$/.test(catalog.repository)
+	)
+		throw new Error(
+			'Declare the public site repository as owner/repository.',
+		);
 	const runtime = await readPublicFiles(cwd, catalog.publicFiles);
 	const pkg = JSON.parse(
 		await readFile(resolve(cwd, 'package.json'), 'utf8'),
 	);
 	if (catalog.component.package !== pkg.name)
 		throw new Error('Example catalog package does not match package.json.');
-	const repository = pkg.name.replace(/^@/, '');
+	const repository = catalog.repository;
 	const title = repository.split('/').at(-1);
 	const files = new Set(publicFiles);
 	for (const example of catalog.examples.filter(
@@ -85,10 +92,17 @@ export async function buildPages({ cwd = root } = {}) {
 			walkTokens(token) {
 				if (
 					token.type === 'link' &&
-					!/^(?:[a-z][a-z\d+.-]*:|\/\/|#|\.?\/?demo\/)/i.test(
-						token.href,
-					)
+					!/^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(token.href)
 				) {
+					const path = new NodeURL(
+						token.href,
+						'https://pages.invalid/',
+					).pathname.slice(1);
+					if (
+						contents.has(path) ||
+						contents.has(`${path.replace(/\/$/, '')}/index.html`)
+					)
+						return;
 					token.href = new NodeURL(
 						token.href,
 						`https://github.com/${repository}/blob/main/`,

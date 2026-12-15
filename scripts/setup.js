@@ -153,6 +153,16 @@ async function main() {
 			console.log(`  ✓ ${file}`);
 		}
 	});
+	const exampleIndexPath = join(examplesDirectory, 'index.json');
+	if (existsSync(exampleIndexPath)) {
+		const exampleIndex = JSON.parse(readFileSync(exampleIndexPath, 'utf8'));
+		exampleIndex.repository = `aarongustafson/${componentName}`;
+		writeFileSync(
+			exampleIndexPath,
+			`${JSON.stringify(exampleIndex, null, '\t')}\n`,
+			'utf8',
+		);
+	}
 
 	// Generate README from template
 	console.log('Generating README from template...');

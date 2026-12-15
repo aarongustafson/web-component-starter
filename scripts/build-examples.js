@@ -1,4 +1,5 @@
 import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve, dirname, relative, isAbsolute, basename } from 'node:path';
 import { fileURLToPath, URL as NodeURL } from 'node:url';
@@ -151,7 +152,15 @@ export function selectSource(text, source, tag) {
 	return { file: source.file, language: source.language, code, marked };
 }
 
-export async function buildExamples({ cwd = root, write = true } = {}) {
+export async function buildExamples({
+	cwd = root,
+	write = true,
+	stage = false,
+} = {}) {
+	if (stage && !write)
+		throw new Error(
+			'Cannot stage generated examples without writing them.',
+		);
 	const base = resolve(cwd, 'examples');
 	const read = (file) => readFile(within(base, file), 'utf8');
 	const index = JSON.parse(await read('index.json'));
@@ -160,6 +169,8 @@ export async function buildExamples({ cwd = root, write = true } = {}) {
 	);
 	if (
 		index.schemaVersion !== 1 ||
+		typeof index.repository !== 'string' ||
+		!/^[\w.-]+\/[\w.-]+$/.test(index.repository) ||
 		index.component.package !== pkg.name ||
 		(!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/.test(index.component.tagName) &&
 			!(
@@ -172,7 +183,7 @@ export async function buildExamples({ cwd = root, write = true } = {}) {
 	const versioned = (text) =>
 		text.replace(
 			new RegExp(
-				`(${pkg.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}@)[\\d.]+/`,
+				`(${pkg.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}@)\\d+\\.\\d+\\.\\d+(?:-[\\da-zA-Z.-]+)?(?:\\+[\\da-zA-Z.-]+)?/`,
 				'g',
 			),
 			`$1${pkg.version}/`,
@@ -320,7 +331,7 @@ ${example.description}
 			eyebrow: escapeHTML(page.eyebrow),
 			introduction: page.introduction
 				? await read(page.introduction)
-				: `<a href="https://github.com/${pkg.name.replace('@', '')}#readme">README and API documentation</a>`,
+				: `<a href="https://github.com/${index.repository}#readme">README and API documentation</a>`,
 			navigation: index.pages
 				.filter((candidate) => candidate !== page)
 				.map(
@@ -413,6 +424,7 @@ ${behaviorImport ? `<script type="module">import { ${example.live.behavior.expor
 		await pretty(
 			JSON.stringify({
 				schemaVersion: 1,
+				repository: index.repository,
 				component: { ...index.component, version: pkg.version },
 				styles: commonStyles,
 				publicFiles: index.publicFiles,
@@ -442,6 +454,7 @@ ${behaviorImport ? `<script type="module">import { ${example.live.behavior.expor
 			await writeFile(resolve(cwd, file), contents);
 		}
 	}
+	if (stage) execFileSync('git', ['add', '--', ...outputs.keys()], { cwd });
 	return outputs;
 }
 
@@ -450,10 +463,19 @@ if (
 	resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
 	const args = process.argv.slice(2);
-	if (args.length > 1 || (args.length && args[0] !== '--check'))
-		throw new Error('Usage: node scripts/build-examples.js [--check]');
-	const outputs = await buildExamples({ write: !args.length });
-	if (args.length) {
+	if (
+		args.length > 1 ||
+		(args.length && !['--check', '--stage'].includes(args[0]))
+	)
+		throw new Error(
+			'Usage: node scripts/build-examples.js [--check|--stage]',
+		);
+	const check = args[0] === '--check';
+	const outputs = await buildExamples({
+		write: !check,
+		stage: args[0] === '--stage',
+	});
+	if (check) {
 		for (const [file, contents] of outputs) {
 			if (
 				!existsSync(resolve(root, file)) ||
@@ -467,6 +489,6 @@ if (
 		}
 	}
 	console.log(
-		`${args.length ? 'Verified' : 'Built'} ${outputs.size} generated example outputs.`,
+		`${check ? 'Verified' : 'Built'} ${outputs.size} generated example outputs.`,
 	);
 }

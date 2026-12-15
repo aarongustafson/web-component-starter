@@ -12,7 +12,10 @@ localization, and ownership. Do not edit generated demo HTML or styles directly.
 
 ## Keep markup and display code together
 
-`index.json` selects pages and their ordered sections. Each example JSON file
+`index.json` selects pages and their ordered sections. Its `repository` names the
+actual GitHub `owner/repository` used for documentation links, independently of
+the npm package name. Setup replaces the starter value for a new component.
+Each example JSON file
 references a complete live HTML fragment, explanatory HTML, and the source
 excerpts to show. File references are relative to that JSON file.
 
@@ -61,6 +64,13 @@ README/license, the shared shell, generated demos, compiled documents/assets,
 and referenced behavior modules under ignored `_site/`. It reads inputs before
 replacing a previous stage. It never deploys the checkout or `node_modules`.
 Update Pages workflow path triggers when adding runtime dependencies.
+Staged README links stay local only when their targets are included in the site;
+editing guides and other source documents link to the declared repository.
+
+The version lifecycle rebuilds and stages every compiler output, including child
+documents and assets, along with the updated authored CDN registration. The
+compiler's `--stage` option is for this explicit release workflow; normal builds
+do not stage Git files or change versions.
 
 The public-site allowlist is not the npm package file list. The starter publishes
 its generated catalog through `./examples/catalog.json`; add runtime assets or
@@ -98,6 +108,7 @@ contexts the adapter does not yet support.
 
 `catalog.json` uses `schemaVersion: 1`. It records:
 
+- `repository`: the explicit GitHub identity used for documentation links.
 - `component`: package, tag name, registration export, and current version.
 - `styles`: shared example CSS.
 - `publicFiles`: the explicit runtime/API-metadata allowlist above.

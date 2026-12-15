@@ -108,6 +108,7 @@ require('node:module').syncBuiltinESMExports();
 			await readFile(join(root, 'examples/index.json'), 'utf8'),
 		);
 		expect(examples.component.tagName).toBe('form-guide-fixture');
+		expect(examples.repository).toBe('aarongustafson/form-guide-fixture');
 		expect(examples.publicFiles).toContain('form-guide-fixture.js');
 		expect(
 			await readFile(join(root, 'examples/basic/example.html'), 'utf8'),
@@ -137,7 +138,7 @@ require('node:module').syncBuiltinESMExports();
 		expect(
 			await readFile(join(site, 'form-guide-fixture.js'), 'utf8'),
 		).toContain('FormGuideFixtureElement');
-		const [packed] = JSON.parse(
+		const packResult = JSON.parse(
 			execFileSync(
 				'npm',
 				['pack', '--dry-run', '--json', '--ignore-scripts'],
@@ -147,6 +148,12 @@ require('node:module').syncBuiltinESMExports();
 				},
 			),
 		);
+		const packages = Array.isArray(packResult)
+			? packResult
+			: Object.values(packResult);
+		expect(packages).toHaveLength(1);
+		const [packed] = packages;
+		expect(packed.name).toBe('@aarongustafson/form-guide-fixture');
 		const published = packed.files.map(({ path }) => path);
 		expect(published).toContain('examples/catalog.json');
 		expect(published).toContain('form-guide-fixture.js');

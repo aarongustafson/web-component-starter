@@ -71,6 +71,10 @@ it('keeps generated examples current and the native fragment separate from displ
 
 it('stages only declared public files, not authoring inputs or development dependencies', async () => {
 	const root = await fixture();
+	await writeFile(
+		join(root, 'README.md'),
+		`${await readFile(join(root, 'README.md'), 'utf8')}\n[Setup](SETUP.md)\n[Guide](demo/README.md)\n[Live demo](demo/index.html)\n`,
+	);
 	await buildExamples({ cwd: root });
 	const output = await buildPages({ cwd: root });
 	expect(await readFile(join(output, 'COMPONENT-NAME.js'), 'utf8')).toBe(
@@ -86,7 +90,18 @@ it('stages only declared public files, not authoring inputs or development depen
 			code: 'ENOENT',
 		});
 	const readme = await readFile(join(output, 'index.html'), 'utf8');
+	const { repository } = JSON.parse(
+		await readFile(join(root, 'examples/index.json'), 'utf8'),
+	);
 	expect(readme).toContain('<!DOCTYPE html>');
+	expect(readme).toContain(
+		`https://github.com/${repository}/blob/main/SETUP.md`,
+	);
+	expect(readme).toContain(
+		`https://github.com/${repository}/blob/main/demo/README.md`,
+	);
+	expect(readme).not.toContain('href="demo/README.md"');
+	expect(readme).toContain('href="demo/index.html"');
 });
 
 it('keeps child styles, behavior, and binary assets out of the parent context', async () => {
@@ -180,6 +195,32 @@ it('version updates rebuild catalog and registration while retaining publishing 
 	await mkdir(join(root, 'scripts'));
 	for (const file of ['build-examples.js', 'update-demo-versions.js'])
 		await cp(`scripts/${file}`, join(root, 'scripts', file));
+	const registrationPath = join(root, 'examples/esm/registration.html');
+	await writeFile(
+		registrationPath,
+		(await readFile(registrationPath, 'utf8')).replace(
+			'@0.0.1/',
+			'@0.0.2-beta.0+build.1/',
+		),
+	);
+	const metadataPath = join(root, 'examples/basic/example.json');
+	const metadata = JSON.parse(await readFile(metadataPath, 'utf8'));
+	metadata.live = {
+		...metadata.live,
+		context: 'document',
+		registration: 'registration.html',
+	};
+	metadata.sources = [{ file: 'registration.html', language: 'html' }];
+	await cp(registrationPath, join(root, 'examples/basic/registration.html'));
+	metadata.frame = {
+		title: 'Versioned document',
+		openLabel: 'Open separately',
+		height: 480,
+	};
+	await writeFile(metadataPath, JSON.stringify(metadata));
+	execFileSync('git', ['init', '--quiet'], { cwd: root });
+	await buildExamples({ cwd: root });
+	execFileSync('git', ['add', '.'], { cwd: root });
 	const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
 	pkg.version = '0.0.2';
 	await writeFile(join(root, 'package.json'), JSON.stringify(pkg));
@@ -187,7 +228,7 @@ it('version updates rebuild catalog and registration while retaining publishing 
 		cwd: root,
 	});
 
-	await buildExamples({ cwd: root });
+	const outputs = await buildExamples({ cwd: root, stage: true });
 	expect(
 		await readFile(join(root, 'examples/esm/registration.html'), 'utf8'),
 	).toContain('@0.0.2/');
@@ -197,7 +238,37 @@ it('version updates rebuild catalog and registration while retaining publishing 
 	).toBe('0.0.2');
 	expect(pkg.scripts.version).toContain('git add');
 	expect(pkg.scripts.version).toContain('examples:build');
+	expect(pkg.scripts.version).toContain('--stage');
 	expect(pkg.scripts.postversion).toBe('git push --follow-tags');
+	for (const file of [
+		'demo/index.html',
+		'demo/esm.html',
+		'examples/documents/basic-example.html',
+		'examples/catalog.json',
+	]) {
+		const staged = execFileSync('git', ['show', `:${file}`], {
+			cwd: root,
+			encoding: 'utf8',
+		});
+		expect(staged).toBe(outputs.get(file));
+		expect(staged).toContain('@0.0.2/');
+		expect(staged).not.toContain('beta');
+	}
+});
+
+it('refreshes prerelease URLs in generated snippets independently of authored source updates', async () => {
+	const root = await fixture();
+	const path = join(root, 'examples/esm/registration.html');
+	await writeFile(
+		path,
+		(await readFile(path, 'utf8')).replace(
+			'@0.0.1/',
+			'@0.0.1-rc.2+build.3/',
+		),
+	);
+	const outputs = await buildExamples({ cwd: root });
+	expect(outputs.get('demo/esm.html')).not.toContain('rc.2');
+	expect(outputs.get('demo/esm.html')).toContain('@0.0.1/');
 });
 
 it('refuses symlinked public runtime files instead of staging their targets', async () => {
