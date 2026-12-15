@@ -1,0 +1,128 @@
+# Author examples once
+
+Edit the files in this directory, then run `npm run examples:build`. The compiler
+generates the main, esm.sh, and unpkg demos, their example stylesheet and behavior
+entry point, and `catalog.json`. Commit the generated files too;
+`npm run examples:check` reports stale output without changing it.
+
+The generated pages keep useful native HTML and code samples without JavaScript.
+They use the existing shared Code-first demo shell. Read
+[the demo guide](../demo/README.md) for shared assets, keyboard behavior,
+localization, and ownership. Do not edit generated demo HTML or styles directly.
+
+## Keep markup and display code together
+
+`index.json` selects pages and their ordered sections. Each example JSON file
+references a complete live HTML fragment, explanatory HTML, and the source
+excerpts to show. File references are relative to that JSON file.
+
+```json
+{
+  "id": "basic-example",
+  "title": "Preserve authored content",
+  "description": "description.html",
+  "lang": "en",
+  "dir": "ltr",
+  "labels": {
+    "code": "Preserve authored content code",
+    "live": "Live example"
+  },
+  "live": { "html": "example.html" },
+  "sources": [{ "file": "example.html", "language": "html" }]
+}
+```
+
+Keep stable example IDs, translated labels, and useful native fallbacks. For
+displayed source, optional `include` and `highlight` arrays accept original
+one-based line ranges such as `["L2-L5", "L9"]`. Include only the configuration
+and dependencies the example teaches, not every live node. The compiler marks
+component tags and selected emphasis, escapes displayed code, converts
+indentation tabs to two spaces, and removes common indentation. It does not
+rewrite authored files or live markup.
+
+Put example-local styles in files listed by `live.styles`. Shared example
+styles come from the index's `styles` array. Keep selectors scoped to their
+examples; shared demo layout and controls belong in the demo shell.
+
+For behavior, set `live.behavior` to `{ "file": "behavior.js", "export": "mount" }`.
+Export a function `mount(root)` that queries only inside that example and returns
+a cleanup function for listeners, timers, and other resources. Document-level
+registration is separate from mounting. Displayed source is not executed.
+
+## Declare public runtime files
+
+The index's `publicFiles` is an explicit package-root-relative allowlist for
+runtime modules, their local dependencies, and API metadata. Add files when
+runtime imports need them. Paths must be confined ordinary files, not symlinks,
+development dependencies, package metadata, authoring inputs, or scripts/tests.
+
+`npm run pages:build` verifies generated output, then stages those files,
+README/license, the shared shell, generated demos, compiled documents/assets,
+and referenced behavior modules under ignored `_site/`. It reads inputs before
+replacing a previous stage. It never deploys the checkout or `node_modules`.
+Update Pages workflow path triggers when adding runtime dependencies.
+
+The public-site allowlist is not the npm package file list. The starter publishes
+its generated catalog through `./examples/catalog.json`; add runtime assets or
+behavior modules to package `files`/exports deliberately when consumers need
+them. Keep class-only imports separate from automatic registration.
+
+## Assets and independent documents
+
+Declare binary assets on the index as:
+
+```json
+{
+  "assets": [
+    { "file": "images/detail.png", "output": "examples/assets/detail.png" }
+  ]
+}
+```
+
+Inputs are relative to this directory. Outputs stay under `examples/assets/`
+and retain their bytes. Use URLs relative to the generated demo page when
+authoring inline examples.
+
+Set `live.context` to `"document"` when an example needs independent
+document-level configuration, navigation, or scrolling. Supply `live.registration`
+and `frame.title`, `frame.openLabel`, and a positive integer `frame.height`.
+The generated child has its own language, direction, registration, styles, and
+behavior. Parent pages use a permanent iframe with a stable URL and a standalone
+link; they do not mount child styles or behavior in the parent.
+
+Omitted context or `"inline"` uses a normal live fragment. Unknown contexts and
+invalid metadata are errors. Set `storybook: false` for CDN-only examples or
+contexts the adapter does not yet support.
+
+## Catalog contract
+
+`catalog.json` uses `schemaVersion: 1`. It records:
+
+- `component`: package, tag name, registration export, and current version.
+- `styles`: shared example CSS.
+- `publicFiles`: the explicit runtime/API-metadata allowlist above.
+- `assets`: optional authored input/compiled output mappings.
+- `examples`: ordered metadata plus compiled `html`, `description`, `styles`,
+  source excerpts, and optional behavior.
+
+Each source has plain `code` and escaped, semantically highlighted `marked`
+text. `behavior` contains module source for inspection, not dynamic evaluation.
+Import the module at `behaviorPath`, resolving it against the generated
+`demo/` base, and call its named export with the example root. Call the returned
+cleanup before disposing or remounting an inline example.
+
+Document examples add `documentPath`, also relative to the generated `demo/`
+base, and compiled `registration`. Serve that child with its expected directory
+layout. Never substitute its fragment into the parent or use `srcdoc`.
+Preserve iframe identity across presentation changes.
+
+Adapters must explicitly enroll components with catalog, demo-base, runtime,
+registration, and Custom Elements Manifest locations. Do not assume every
+package publishes this catalog export. Missing enrolled catalogs, unsupported
+schema versions, unsafe/missing dependencies, and unsupported eligible contexts
+need actionable diagnostics. Honor `storybook: false`.
+
+The Custom Elements Manifest remains the API reference; this catalog describes
+use cases. Asset mapping and document-context support require their own adapter
+validation before enabling those examples. Browser tests do not establish
+screen-reader compatibility or accessibility conformance.

@@ -38,7 +38,8 @@
 		"./define.js": {
 			"import": "./define.js"
 		},
-		"./custom-elements.json": "./custom-elements.json"
+		"./custom-elements.json": "./custom-elements.json",
+		"./examples/catalog.json": "./examples/catalog.json"
 	},
 	"files": [
 		"COMPONENT-NAME.js",
@@ -46,6 +47,7 @@
 		"define.js",
 		"index.js",
 		"custom-elements.json",
+		"examples/catalog.json",
 		"README.md",
 		"LICENSE"
 	],
@@ -60,14 +62,17 @@
 		"test:run": "vitest run",
 		"test:coverage": "vitest run --coverage",
 		"test:browser": "playwright test",
-		"lint": "npm run demo:check && npm run lint:eslint && npm run lint:prettier",
+		"lint": "npm run demo:check && npm run examples:check && npm run lint:eslint && npm run lint:prettier",
 		"demo:check": "node scripts/check-demo-shared.js",
+		"examples:build": "node scripts/build-examples.js",
+		"examples:check": "node scripts/build-examples.js --check",
+		"pages:build": "npm run examples:check && node scripts/build-pages.js",
 		"format": "npm run format:eslint && npm run format:prettier",
 		"lint:eslint": "eslint .",
 		"format:eslint": "eslint . --fix",
 		"lint:prettier": "prettier \"**/*.{js,ts,html,css,md,json}\" --check --ignore-path .gitignore",
 		"format:prettier": "prettier \"**/*.{js,ts,html,css,md,json}\" --write --ignore-path .gitignore",
-		"version": "node scripts/update-demo-versions.js && git add demo/esm.html",
+		"version": "node scripts/update-demo-versions.js && npm run examples:build && git add demo/esm.html examples/esm/registration.html examples/catalog.json",
 		"postversion": "git push --follow-tags"
 	},
 	"devDependencies": {

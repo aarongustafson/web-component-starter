@@ -135,9 +135,15 @@ npm run test:ui        # Open Vitest UI
 npm run test:coverage  # Generate coverage report
 npm run test:browser   # Check demo colors, keyboard focus, and layout in browsers
 npm run demo:check     # Check managed demo files against their integrity snapshot
+npm run examples:build # Rebuild static demos and the example catalog
+npm run pages:build    # Stage only declared public files under _site/
 npm run lint           # Check demo integrity, ESLint, and Prettier
 npm run format         # Apply ESLint fixes and Prettier formatting
 ```
+
+Edit [the example sources](examples/README.md), not generated demo pages.
+The compiler emits a separate example catalog for adapters such as Storybook;
+the Custom Elements Manifest remains the API reference.
 
 Install Playwright’s browser engines before running browser tests:
 

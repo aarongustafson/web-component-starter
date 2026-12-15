@@ -87,7 +87,10 @@ Add tests to `test/your-component-name.test.js`. The template includes:
   success values for unavailable results.
 - Update the generated README.md with your component's API documentation
 - Update `custom-elements.json` with accurate metadata
-- Create examples in `demo/index.html`
+- Author examples under `examples/` and run `npm run examples:build`.
+  Setup substitutes example templates and retains their compiler and catalog.
+  Read `examples/README.md` for public runtime files, generated demo ownership,
+  binary assets, document context, and adapter integration.
 - In every displayed code example, wrap each escaped component opening and
   closing tag in its own inline `<mark>`. Mark component-specific API,
   import, and registration snippets too, including the CDN examples. Leave

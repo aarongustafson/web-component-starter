@@ -1,0 +1,121 @@
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname, isAbsolute, relative, resolve } from 'node:path';
+import { fileURLToPath, URL as NodeURL } from 'node:url';
+import { marked } from 'marked';
+import { readPublicFiles } from './build-examples.js';
+
+const root = fileURLToPath(new NodeURL('../', import.meta.url));
+const publicFiles = [
+	'README.md',
+	'LICENSE',
+	'demo/index.html',
+	'demo/esm.html',
+	'demo/unpkg.html',
+	'demo/styles.css',
+	'demo/demo-shell.css',
+	'demo/code-examples.js',
+	'demo/example-behaviors.js',
+];
+
+export async function buildPages({ cwd = root } = {}) {
+	const catalog = JSON.parse(
+		await readFile(resolve(cwd, 'examples/catalog.json'), 'utf8'),
+	);
+	if (catalog.schemaVersion !== 1)
+		throw new Error('Unsupported example catalog schema.');
+	const runtime = await readPublicFiles(cwd, catalog.publicFiles);
+	const pkg = JSON.parse(
+		await readFile(resolve(cwd, 'package.json'), 'utf8'),
+	);
+	if (catalog.component.package !== pkg.name)
+		throw new Error('Example catalog package does not match package.json.');
+	const repository = pkg.name.replace(/^@/, '');
+	const title = repository.split('/').at(-1);
+	const files = new Set(publicFiles);
+	for (const example of catalog.examples.filter(
+		(entry) => entry.documentPath,
+	)) {
+		const path = example.documentPath;
+		const file = relative(cwd, resolve(cwd, 'demo', path));
+		if (
+			isAbsolute(path) ||
+			!/^examples\/documents\/[a-z][a-z0-9-]*\.html$/.test(file)
+		)
+			throw new Error(`Invalid example document path: ${path}`);
+		files.add(file);
+	}
+	for (const asset of catalog.assets ?? []) {
+		if (
+			typeof asset.output !== 'string' ||
+			!/^examples\/assets\/[\w./-]+$/.test(asset.output) ||
+			asset.output
+				.split('/')
+				.some((part) => !part || part === '.' || part === '..')
+		)
+			throw new Error(`Invalid example asset path: ${asset.output}`);
+		files.add(asset.output);
+	}
+	for (const example of catalog.examples.filter((entry) => entry.behavior)) {
+		const path = example.behaviorPath;
+		if (typeof path !== 'string' || isAbsolute(path))
+			throw new Error(`Invalid example behavior path: ${path}`);
+		const target = resolve(cwd, 'demo', path);
+		const confined = relative(resolve(cwd, 'examples'), target);
+		if (
+			isAbsolute(confined) ||
+			confined === '..' ||
+			confined.startsWith('../') ||
+			!confined.endsWith('.js')
+		)
+			throw new Error(`Invalid example behavior path: ${path}`);
+		files.add(relative(cwd, target));
+	}
+	const contents = new Map(
+		await Promise.all(
+			[...files].map(async (file) => [
+				file,
+				await readFile(resolve(cwd, file)),
+			]),
+		),
+	);
+	for (const [file, bytes] of runtime) contents.set(file, bytes);
+	const readme = await marked.parse(
+		contents.get('README.md').toString('utf8'),
+		{
+			walkTokens(token) {
+				if (
+					token.type === 'link' &&
+					!/^(?:[a-z][a-z\d+.-]*:|\/\/|#|\.?\/?demo\/)/i.test(
+						token.href,
+					)
+				) {
+					token.href = new NodeURL(
+						token.href,
+						`https://github.com/${repository}/blob/main/`,
+					).href;
+				}
+			},
+		},
+	);
+	contents.set(
+		'index.html',
+		`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>${title}</title><style>body{max-width:800px;margin:2rem auto;padding:0 1rem;font-family:system-ui,-apple-system,sans-serif;line-height:1.6}code{background:#f4f4f4;padding:2px 6px;border-radius:3px}pre{background:#f4f4f4;padding:1rem;border-radius:5px;overflow-x:auto}pre code{background:none;padding:0}</style></head><body>${readme}</body></html>\n`,
+	);
+	const output = resolve(cwd, '_site');
+	await rm(output, { recursive: true, force: true });
+	for (const [file, text] of contents) {
+		const target = resolve(output, file);
+		await mkdir(dirname(target), { recursive: true });
+		await writeFile(target, text);
+	}
+	return output;
+}
+
+if (
+	process.argv[1] &&
+	resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+	if (process.argv.length > 2)
+		throw new Error('Usage: node scripts/build-pages.js');
+	console.log(`Built public Pages site at ${await buildPages()}.`);
+}

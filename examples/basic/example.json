@@ -1,0 +1,13 @@
+{
+	"id": "basic-example",
+	"title": "Preserve authored content",
+	"description": "description.html",
+	"lang": "en",
+	"dir": "ltr",
+	"labels": {
+		"code": "Preserve authored content code",
+		"live": "Live example"
+	},
+	"live": { "html": "example.html" },
+	"sources": [{ "file": "example.html", "language": "html" }]
+}

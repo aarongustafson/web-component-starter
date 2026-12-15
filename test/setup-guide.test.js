@@ -1,5 +1,6 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import {
+	cp,
 	copyFile,
 	mkdtemp,
 	mkdir,
@@ -10,6 +11,8 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
+import { buildExamples } from '../scripts/build-examples.js';
+import { buildPages } from '../scripts/build-pages.js';
 
 it('substitutes the generated element name in the retained styling guide', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'starter-guide-'));
@@ -20,6 +23,8 @@ it('substitutes the generated element name in the retained styling guide', async
 		await mkdir(join(root, '.github/instructions'), { recursive: true });
 		await mkdir(join(root, '.github/workflows'));
 		await mkdir(join(root, '.git'));
+		await cp('examples', join(root, 'examples'), { recursive: true });
+		await cp('demo', join(root, 'demo'), { recursive: true });
 		const retainedCiFiles = [
 			'.github/workflows/ci.yml',
 			'test/ci.test.js',
@@ -32,8 +37,15 @@ it('substitutes the generated element name in the retained styling guide', async
 			'CONTRIBUTING.md',
 			'COMPONENT-NAME.js',
 			'COMPONENT-NAME.d.ts',
+			'index.js',
+			'define.js',
+			'custom-elements.json',
+			'README.tpl',
+			'LICENSE',
+			'.prettierrc',
 			'test/COMPONENT-NAME.test.js',
 			'test/setup-guide.test.js',
+			'test/example-build.test.js',
 			'AGENTS.md',
 			'demo/README.md',
 			'demo/shared-files.json',
@@ -44,16 +56,14 @@ it('substitutes the generated element name in the retained styling guide', async
 		}
 		await writeFile(
 			join(root, 'package.json'),
-			JSON.stringify({
-				type: 'module',
-				scripts: { setup: 'node scripts/setup.js' },
-			}),
+			await readFile('package.json', 'utf8'),
 		);
 		await writeFile(
 			join(root, 'skip-install.cjs'),
 			`const childProcess = require('node:child_process');
 childProcess.execSync = (command) => {
-	if (command !== 'npm install') throw new Error('Unexpected command: ' + command);
+	if (!['npm install', 'npm run examples:build'].includes(command)) throw new Error('Unexpected command: ' + command);
+	require('node:fs').appendFileSync('setup-commands.txt', command + '\\n');
 };
 require('node:module').syncBuiltinESMExports();
 `,
@@ -91,6 +101,57 @@ require('node:module').syncBuiltinESMExports();
 			join(root, 'WEB-COMPONENTS-BEST-PRACTICES.md'),
 			'utf8',
 		);
+		expect(await readFile(join(root, 'setup-commands.txt'), 'utf8')).toBe(
+			'npm install\nnpm run examples:build\n',
+		);
+		const examples = JSON.parse(
+			await readFile(join(root, 'examples/index.json'), 'utf8'),
+		);
+		expect(examples.component.tagName).toBe('form-guide-fixture');
+		expect(examples.publicFiles).toContain('form-guide-fixture.js');
+		expect(
+			await readFile(join(root, 'examples/basic/example.html'), 'utf8'),
+		).toContain('<form-guide-fixture>');
+		expect(
+			await readFile(
+				join(root, 'examples/esm/registration.html'),
+				'utf8',
+			),
+		).toContain('FormGuideFixtureElement');
+		expect(
+			await readFile(join(root, 'test/example-build.test.js'), 'utf8'),
+		).not.toContain('COMPONENT-NAME');
+		const compiled = await buildExamples({ cwd: root });
+		const catalog = JSON.parse(compiled.get('examples/catalog.json'));
+		expect(catalog.component.package).toBe(
+			'@aarongustafson/form-guide-fixture',
+		);
+		expect(catalog.publicFiles).toContain('form-guide-fixture.js');
+		expect(compiled.get('demo/index.html')).toContain(
+			'<form-guide-fixture>',
+		);
+		expect(compiled.get('demo/esm.html')).toContain(
+			'FormGuideFixtureElement',
+		);
+		const site = await buildPages({ cwd: root });
+		expect(
+			await readFile(join(site, 'form-guide-fixture.js'), 'utf8'),
+		).toContain('FormGuideFixtureElement');
+		const [packed] = JSON.parse(
+			execFileSync(
+				'npm',
+				['pack', '--dry-run', '--json', '--ignore-scripts'],
+				{
+					cwd: root,
+					encoding: 'utf8',
+				},
+			),
+		);
+		const published = packed.files.map(({ path }) => path);
+		expect(published).toContain('examples/catalog.json');
+		expect(published).toContain('form-guide-fixture.js');
+		expect(published).not.toContain('examples/index.json');
+		expect(published.some((path) => path.startsWith('_site/'))).toBe(false);
 		expect(guide).toContain('form-guide-fixture {');
 		expect(guide).toContain('form-guide-fixture[hidden] {');
 		expect(guide).toContain('"package": "global:"');

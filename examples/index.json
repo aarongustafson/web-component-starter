@@ -1,0 +1,42 @@
+{
+	"schemaVersion": 1,
+	"component": {
+		"package": "@aarongustafson/COMPONENT-NAME",
+		"tagName": "COMPONENT-NAME",
+		"registrationExport": "./define.js"
+	},
+	"publicFiles": [
+		"index.js",
+		"define.js",
+		"COMPONENT-NAME.js",
+		"custom-elements.json"
+	],
+	"styles": ["styles.css"],
+	"pages": [
+		{
+			"output": "demo/index.html",
+			"title": "<COMPONENT-NAME> Web Component Demo",
+			"eyebrow": "Web component / Examples",
+			"introduction": "introduction.html",
+			"registration": "register-local.html",
+			"sections": [
+				{ "example": "basic/example.json" },
+				{ "example": "attribute/example.json" }
+			]
+		},
+		{
+			"output": "demo/esm.html",
+			"title": "COMPONENT-NAME via esm.sh",
+			"eyebrow": "Web component / esm",
+			"registration": "esm/registration.html",
+			"sections": [{ "example": "esm/example.json" }]
+		},
+		{
+			"output": "demo/unpkg.html",
+			"title": "COMPONENT-NAME via unpkg",
+			"eyebrow": "Web component / unpkg",
+			"registration": "unpkg/registration.html",
+			"sections": [{ "example": "unpkg/example.json" }]
+		}
+	]
+}

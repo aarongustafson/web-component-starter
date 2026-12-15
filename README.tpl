@@ -122,6 +122,12 @@ additional APIs your component needs.
 
 ## Development
 
+Edit [the example sources](examples/README.md), then run
+`npm run examples:build` to update static demos and the example catalog.
+`npm run examples:check` verifies generated files without writing.
+`npm run pages:build` stages only declared public files under ignored `_site/`;
+it does not copy development dependencies or publish the package.
+
 ```bash
 # Install dependencies
 npm install

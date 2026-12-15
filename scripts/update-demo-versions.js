@@ -25,4 +25,11 @@ esmContent = esmContent.replace(
 
 writeFileSync(esmPath, esmContent, 'utf-8');
 
+const registrationPath = join(rootDir, 'examples', 'esm', 'registration.html');
+const registration = readFileSync(registrationPath, 'utf-8').replace(
+	new RegExp(`${packageName}@[\\d.]+\\/`, 'g'),
+	`${packageName}@${version}/`,
+);
+writeFileSync(registrationPath, registration, 'utf-8');
+
 console.log(`✓ Updated demo/esm.html to version ${version}`);

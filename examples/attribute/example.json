@@ -1,0 +1,13 @@
+{
+	"id": "attribute-example",
+	"title": "Set an example attribute",
+	"description": "description.html",
+	"lang": "en",
+	"dir": "ltr",
+	"labels": {
+		"code": "Set an example attribute code",
+		"live": "Live example"
+	},
+	"live": { "html": "example.html" },
+	"sources": [{ "file": "example.html", "language": "html" }]
+}
