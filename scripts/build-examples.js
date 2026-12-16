@@ -352,6 +352,12 @@ export async function buildExamples({
 	for (const page of index.pages) {
 		if (!/^demo\/(?:index|esm|unpkg)\.html$/.test(page.output))
 			throw new Error(`Unsupported demo output: ${page.output}`);
+		if (
+			page.codeLiveTabs !== undefined &&
+			typeof page.codeLiveTabs !== 'boolean'
+		)
+			throw new Error('codeLiveTabs must be a boolean.');
+		const codeLiveTabs = page.codeLiveTabs !== false;
 		const render = (example, level) => {
 			const lang =
 				example.lang.toLowerCase() === pageLang
@@ -382,14 +388,13 @@ export async function buildExamples({
 			return `<section class="demo-section" id="${example.id}">
 <h${level}>${escapeHTML(example.title)}</h${level}>
 ${example.description}
-<div class="code-demo-pair"><tabbed-interface data-demo-tabs presentation="linear">
-<h${level + 1} data-demo-tab="code" hidden>Code</h${level + 1}>
+<div class="code-demo-pair">${codeLiveTabs ? `<tabbed-interface data-demo-tabs presentation="linear">\n<h${level + 1} data-demo-tab="code" hidden>Code</h${level + 1}>` : ''}
 <micro-lighter class="code-panel" language="html" controls="copy" data-label="HTML">
 <pre tabindex="0" aria-label="${escapeHTML(example.labels.code)}"${lang} data-language="html"><code>${code}</code></pre>
 </micro-lighter>
-<h${level + 1} data-demo-tab="live" hidden>Live example</h${level + 1}>
+${codeLiveTabs ? `<h${level + 1} data-demo-tab="live" hidden>Live example</h${level + 1}>` : ''}
 <div class="demo" data-demo-label="${escapeHTML(example.labels.live)}"${lang}${dir}>${live}</div>
-</tabbed-interface></div></section>`;
+${codeLiveTabs ? '</tabbed-interface>' : ''}</div></section>`;
 		};
 		const sections = page.sections.map((section) =>
 			section.example ? render(examples.get(section.example), 2) : null,

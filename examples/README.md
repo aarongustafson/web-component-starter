@@ -19,6 +19,12 @@ Each example JSON file
 references a complete live HTML fragment, explanatory HTML, and the source
 excerpts to show. File references are relative to that JSON file.
 
+Pages use Code/Live tabs by default. Set `codeLiveTabs` to `false` on a page
+to keep its code panels and live examples together without outer tabs, as in
+`tabbed-interface`’s own demos. This changes only the generated pairs, not the
+authored shell or the live component’s configuration. Omit the tabs controls
+from the shell when every page uses this layout.
+
 ```json
 {
   "id": "basic-example",
