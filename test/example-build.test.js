@@ -134,6 +134,53 @@ it.each([
 	},
 );
 
+it('can keep a page’s code and live examples together without outer tabs', async () => {
+	const root = await fixture();
+	const indexPath = join(root, 'examples/index.json');
+	const index = JSON.parse(await readFile(indexPath, 'utf8'));
+	index.pages[0].codeLiveTabs = false;
+	await writeFile(indexPath, JSON.stringify(index));
+	const outputs = await buildExamples({ cwd: root, write: false });
+	const template = document.createElement('template');
+	template.innerHTML = outputs.get('demo/index.html');
+	expect(template.content.querySelector('[data-demo-tabs]')).toBeNull();
+	expect(
+		template.content.querySelector(
+			'#demo-tabs-controls, #demo-tabs-status',
+		),
+	).toBeNull();
+	const pairs = template.content.querySelectorAll('.code-demo-pair');
+	expect(pairs.length).toBeGreaterThan(0);
+	for (const pair of pairs) {
+		expect(pair.children.length).toBe(2);
+		expect(pair.children[0].matches('micro-lighter')).toBe(true);
+		expect(pair.children[1].matches('.demo')).toBe(true);
+		expect(pair.querySelector('pre code').textContent).toContain(
+			'<COMPONENT-NAME',
+		);
+		expect(pair.querySelector('.demo COMPONENT-NAME')).not.toBeNull();
+	}
+	expect(outputs.get('demo/esm.html')).toContain('data-demo-tabs');
+	template.innerHTML = outputs.get('demo/esm.html');
+	expect(
+		template.content.querySelector('#demo-tabs-controls button'),
+	).not.toBeNull();
+	expect(template.content.querySelector('#demo-tabs-status')).not.toBeNull();
+});
+
+it('rejects invalid page layout choices before replacing generated files', async () => {
+	const root = await fixture();
+	const indexPath = join(root, 'examples/index.json');
+	const index = JSON.parse(await readFile(indexPath, 'utf8'));
+	index.pages[1].codeLiveTabs = 'false';
+	await writeFile(indexPath, JSON.stringify(index));
+	const previous = await readFile(join(root, 'demo/index.html'));
+	await expect(buildExamples({ cwd: root })).rejects.toThrow(
+		'codeLiveTabs must be a boolean',
+	);
+	expect(await readFile(join(root, 'demo/index.html'))).toEqual(previous);
+});
+
 it('keeps generated examples current and the native fragment separate from display snippets', async () => {
 	const outputs = await buildExamples({ write: false });
 	for (const [file, contents] of outputs)
