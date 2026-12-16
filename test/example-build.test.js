@@ -144,6 +144,11 @@ it('can keep a page’s code and live examples together without outer tabs', asy
 	const template = document.createElement('template');
 	template.innerHTML = outputs.get('demo/index.html');
 	expect(template.content.querySelector('[data-demo-tabs]')).toBeNull();
+	expect(
+		template.content.querySelector(
+			'#demo-tabs-controls, #demo-tabs-status',
+		),
+	).toBeNull();
 	const pairs = template.content.querySelectorAll('.code-demo-pair');
 	expect(pairs.length).toBeGreaterThan(0);
 	for (const pair of pairs) {
@@ -156,6 +161,11 @@ it('can keep a page’s code and live examples together without outer tabs', asy
 		expect(pair.querySelector('.demo COMPONENT-NAME')).not.toBeNull();
 	}
 	expect(outputs.get('demo/esm.html')).toContain('data-demo-tabs');
+	template.innerHTML = outputs.get('demo/esm.html');
+	expect(
+		template.content.querySelector('#demo-tabs-controls button'),
+	).not.toBeNull();
+	expect(template.content.querySelector('#demo-tabs-status')).not.toBeNull();
 });
 
 it('rejects invalid page layout choices before replacing generated files', async () => {

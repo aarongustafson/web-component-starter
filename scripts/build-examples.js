@@ -408,6 +408,10 @@ ${codeLiveTabs ? '</tabbed-interface>' : ''}</div></section>`;
 		const values = {
 			title: escapeHTML(page.title),
 			eyebrow: escapeHTML(page.eyebrow),
+			tabsControls:
+				codeLiveTabs && shell.includes('{{tabsControls}}')
+					? (await read('tabs-controls.html')).trim()
+					: '',
 			introduction: page.introduction
 				? await read(page.introduction)
 				: `<a href="https://github.com/${index.repository}#readme">README and API documentation</a>`,

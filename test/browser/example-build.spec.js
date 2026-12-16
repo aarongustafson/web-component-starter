@@ -3,13 +3,14 @@ import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, expect } from '@playwright/test';
-import { serveDemo } from './demo-fixture.js';
+import { expectPairLayout, serveDemo } from './demo-fixture.js';
 import { buildExamples } from '../../scripts/build-examples.js';
 import { buildPages } from '../../scripts/build-pages.js';
 
 const pkg = JSON.parse(await readFile('package.json', 'utf8'));
 const tag = pkg.name.split('/').at(-1).toLowerCase();
 let documentRoot;
+let mixedPages;
 
 test.beforeAll(async () => {
 	execFileSync(process.execPath, ['scripts/build-pages.js']);
@@ -26,6 +27,14 @@ test.beforeAll(async () => {
 		'custom-elements.json',
 	])
 		await cp(file, join(documentRoot, file), { recursive: true });
+	const mixedIndexPath = join(documentRoot, 'examples/index.json');
+	const mixedIndexSource = await readFile(mixedIndexPath, 'utf8');
+	const mixedIndex = JSON.parse(mixedIndexSource);
+	mixedIndex.pages[0].codeLiveTabs = false;
+	mixedIndex.pages[1].registration = mixedIndex.pages[0].registration;
+	await writeFile(mixedIndexPath, JSON.stringify(mixedIndex));
+	mixedPages = await buildExamples({ cwd: documentRoot, write: false });
+	await writeFile(mixedIndexPath, mixedIndexSource);
 	await cp(
 		join(documentRoot, 'examples/basic'),
 		join(documentRoot, 'examples/documents/scrolling'),
@@ -117,6 +126,44 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
 	if (documentRoot) await rm(documentRoot, { recursive: true, force: true });
+});
+
+test('a shared shell keeps static pages quiet and other pages’ tabs operable', async ({
+	page,
+}) => {
+	const errors = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+	await serveDemo(page, { tabs: true });
+	await page.route('http://code-demo.test/demo/*.html', (route) => {
+		const path = new URL(route.request().url()).pathname.slice(1);
+		const html = mixedPages.get(path);
+		if (!html) throw new Error(`Missing generated fixture: ${path}`);
+		return route.fulfill({ contentType: 'text/html', body: html });
+	});
+	await page.goto('http://code-demo.test/demo/index.html');
+	await expect(page.locator('[data-demo-tabs]')).toHaveCount(0);
+	await expect(
+		page.locator('#demo-tabs-controls, #demo-tabs-status'),
+	).toHaveCount(0);
+	await expect(
+		page.locator('#basic-example micro-lighter').getByRole('button'),
+	).toBeVisible();
+	for (const width of [320, 1400]) {
+		await page.setViewportSize({ width, height: 900 });
+		await expectPairLayout(page.locator('.code-demo-pair').first(), width);
+	}
+	await page.goto('http://code-demo.test/demo/esm.html');
+	const toggle = page.locator('#demo-tabs-controls button');
+	await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+	await toggle.focus();
+	await page.keyboard.press('Space');
+	await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+	await expectPairLayout(page.locator('.code-demo-pair').first(), 1400);
+	await expect(page.locator('#demo-tabs-status')).toBeHidden();
+	expect(errors).toEqual([]);
 });
 
 test('staged generated examples keep source, native content, and compact copied snippets', async ({

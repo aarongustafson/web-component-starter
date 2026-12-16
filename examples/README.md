@@ -21,9 +21,12 @@ excerpts to show. File references are relative to that JSON file.
 
 Pages use Code/Live tabs by default. Set `codeLiveTabs` to `false` on a page
 to keep its code panels and live examples together without outer tabs, as in
-`tabbed-interface`’s own demos. This changes only the generated pairs, not the
-authored shell or the live component’s configuration. Omit the tabs controls
-from the shell when every page uses this layout.
+`tabbed-interface`’s own demos. The common shell’s `{{tabsControls}}` placeholder
+includes the authored controls from `tabs-controls.html` only on pages that use
+tabs. Static pages omit both the controls and their status message, so one shell
+can support both layouts. The live component’s configuration is unchanged.
+Custom shells can use the same placeholder or omit the controls entirely;
+don’t hardcode shared tabs controls into a shell that also serves static pages.
 
 ```json
 {
