@@ -4,6 +4,8 @@ import { fileURLToPath, URL as NodeURL } from 'node:url';
 import { marked } from 'marked';
 import {
 	assertFileDestinations,
+	isDemoPagePath,
+	isDocumentOutputPath,
 	packageRelativePath,
 	readPackageFiles,
 	readPublicFiles,
@@ -13,9 +15,6 @@ const root = fileURLToPath(new NodeURL('../', import.meta.url));
 const publicFiles = [
 	'README.md',
 	'LICENSE',
-	'demo/index.html',
-	'demo/esm.html',
-	'demo/unpkg.html',
 	'demo/styles.css',
 	'demo/demo-shell.css',
 	'demo/code-examples.js',
@@ -48,15 +47,24 @@ export async function buildPages({ cwd = root } = {}) {
 	const repository = catalog.repository;
 	const title = repository.split('/').at(-1);
 	const files = new Set(publicFiles);
+	const index = JSON.parse(
+		(await readPackageFiles(cwd, ['examples/index.json']))
+			.get('examples/index.json')
+			.toString('utf8'),
+	);
+	if (!Array.isArray(index.pages) || !index.pages.length)
+		throw new Error('Declare authored page outputs for Pages staging.');
+	for (const page of index.pages) {
+		if (!isDemoPagePath(page?.output))
+			throw new Error(`Invalid page output: ${page?.output}`);
+		files.add(page.output);
+	}
 	for (const example of catalog.examples.filter(
 		(entry) => entry.documentPath,
 	)) {
 		const path = example.documentPath;
 		const file = packageRelativePath(cwd, resolve(cwd, 'demo', path));
-		if (
-			isAbsolute(path) ||
-			!/^examples\/documents\/[a-z][a-z0-9-]*\.html$/.test(file)
-		)
+		if (isAbsolute(path) || !isDocumentOutputPath(file))
 			throw new Error(`Invalid example document path: ${path}`);
 		files.add(file);
 	}

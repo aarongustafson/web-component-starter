@@ -38,6 +38,31 @@ async function fixture() {
 	return root;
 }
 
+async function documentFixture(output) {
+	const root = await fixture();
+	const path = join(root, 'examples/basic/example.json');
+	const metadata = JSON.parse(await readFile(path, 'utf8'));
+	metadata.live = {
+		html: 'example.html',
+		context: 'document',
+		registration: 'empty-registration.html',
+		output,
+	};
+	metadata.frame = {
+		title: 'Native form',
+		openLabel: 'Open native form',
+		height: 400,
+	};
+	metadata.storybook = false;
+	await writeFile(path, JSON.stringify(metadata));
+	await writeFile(join(root, 'examples/basic/empty-registration.html'), '');
+	await writeFile(
+		join(root, 'examples/basic/example.html'),
+		'<dialog id="native-form" open><form method="dialog"><fieldset><legend>Contact</legend><input required></fieldset><fieldset><legend>Notes</legend><textarea></textarea></fieldset><button>Send</button></form></dialog>',
+	);
+	return root;
+}
+
 it('keeps source coordinates and highlighting while using two-space indentation', () => {
 	const source = selectSource(
 		'<div>\n\t<x-test\n\t\tdata-value="a\tb"></x-test>\n</div>\n',
@@ -235,6 +260,113 @@ it('stages only declared public files, not authoring inputs or development depen
 	expect(readme).not.toContain('href="demo/README.md"');
 	expect(readme).toContain('href="demo/index.html"');
 });
+
+it('stages the authored page set without requiring an unconfigured CDN page', async () => {
+	const root = await fixture();
+	const path = join(root, 'examples/index.json');
+	const index = JSON.parse(await readFile(path, 'utf8'));
+	index.pages.find((page) => page.output === 'demo/unpkg.html').output =
+		'demo/shared-labels.html';
+	await writeFile(path, JSON.stringify(index));
+	await buildExamples({ cwd: root });
+	await rm(join(root, 'demo/unpkg.html'));
+	const output = await buildPages({ cwd: root });
+	expect(
+		await readFile(join(output, 'demo/shared-labels.html'), 'utf8'),
+	).toContain('automatic-registration');
+	await expect(
+		readFile(join(output, 'demo/unpkg.html')),
+	).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+it('preserves a script-free document at its existing public demo URL', async () => {
+	const root = await documentFixture('demo/no-script.html');
+	const outputs = await buildExamples({ cwd: root });
+	expect(outputs.get('demo/index.html')).toContain('src="no-script.html"');
+	const child = outputs.get('demo/no-script.html');
+	const template = document.createElement('template');
+	template.innerHTML = child;
+	expect(template.content.querySelectorAll('script')).toHaveLength(0);
+	expect(
+		template.content.querySelectorAll('#native-form fieldset'),
+	).toHaveLength(2);
+	const output = await buildPages({ cwd: root });
+	expect(await readFile(join(output, 'demo/no-script.html'), 'utf8')).toBe(
+		child,
+	);
+});
+
+it.each(['../outside.html', 'demo/../outside.html', 'demo/index.html'])(
+	'rejects unsafe or conflicting document output %s before writing',
+	async (output) => {
+		const root = await documentFixture(output);
+		const original = await readFile(join(root, 'demo/index.html'), 'utf8');
+		await expect(buildExamples({ cwd: root })).rejects.toThrow(
+			/document.*output|collision/i,
+		);
+		expect(await readFile(join(root, 'demo/index.html'), 'utf8')).toBe(
+			original,
+		);
+	},
+);
+
+it.each(['../outside.html', 'package.json'])(
+	'rejects an invalid authored page output %s before replacing a previous stage',
+	async (output) => {
+		const root = await fixture();
+		await buildExamples({ cwd: root });
+		const path = join(root, 'examples/index.json');
+		const index = JSON.parse(await readFile(path, 'utf8'));
+		index.pages[0].output = output;
+		await writeFile(path, JSON.stringify(index));
+		await mkdir(join(root, '_site'));
+		await writeFile(
+			join(root, '_site/previous.txt'),
+			'Keep the previous site',
+		);
+		await expect(buildPages({ cwd: root })).rejects.toThrow(/page output/i);
+		expect(await readFile(join(root, '_site/previous.txt'), 'utf8')).toBe(
+			'Keep the previous site',
+		);
+	},
+);
+
+it('reuses a declared public runtime stylesheet without duplicating its source', async () => {
+	const root = await fixture();
+	const path = join(root, 'examples/index.json');
+	const index = JSON.parse(await readFile(path, 'utf8'));
+	index.publicFiles.push('component.css');
+	index.styles.unshift('../component.css');
+	await writeFile(path, JSON.stringify(index));
+	const css = '.runtime-control { display: flex; }\n';
+	await writeFile(join(root, 'component.css'), css);
+	const outputs = await buildExamples({ cwd: root });
+	expect(JSON.parse(outputs.get('examples/catalog.json')).styles).toContain(
+		css,
+	);
+	expect(outputs.get('demo/styles.css').replace(/\s+/g, ' ')).toContain(
+		css.replace(/\s+/g, ' '),
+	);
+	const output = await buildPages({ cwd: root });
+	expect(await readFile(join(output, 'component.css'), 'utf8')).toBe(css);
+	expect(await readFile(join(root, 'component.css'), 'utf8')).toBe(css);
+});
+
+it.each(['../private.css', '../README.md'])(
+	'refuses parent style input %s outside the declared public CSS contract',
+	async (file) => {
+		const root = await fixture();
+		const path = join(root, 'examples/index.json');
+		const index = JSON.parse(await readFile(path, 'utf8'));
+		index.styles.push(file);
+		await writeFile(path, JSON.stringify(index));
+		await writeFile(
+			join(root, 'private.css'),
+			'.private { display: none; }',
+		);
+		await expect(buildExamples({ cwd: root })).rejects.toThrow();
+	},
+);
 
 it('keeps child styles, behavior, and binary assets out of the parent context', async () => {
 	const root = await fixture();

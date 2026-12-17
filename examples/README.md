@@ -27,6 +27,9 @@ tabs. Static pages omit both the controls and their status message, so one shell
 can support both layouts. The live component’s configuration is unchanged.
 Custom shells can use the same placeholder or omit the controls entirely;
 don’t hardcode shared tabs controls into a shell that also serves static pages.
+Page outputs use `demo/<name>.html`, with lowercase letters, digits, and hyphens.
+Pages staging includes the pages declared in `index.json`; it does not require
+all three starter page names or copy undeclared pages from an older build.
 
 ```json
 {
@@ -63,6 +66,11 @@ language and direction.
 Put example-local styles in files listed by `live.styles`. Shared example
 styles come from the index's `styles` array. Keep selectors scoped to their
 examples; shared demo layout and controls belong in the demo shell.
+To reuse a published runtime stylesheet, list it in `publicFiles` and reference
+it from `styles` as `"../component.css"`. The compiler includes its contents in
+the generated stylesheet and catalog without another authored copy. Only declared
+public CSS files can use this package-root lookup; other inputs stay inside
+`examples/`. CSS URLs are not rewritten, so check their generated locations.
 
 For behavior, set `live.behavior` to `{ "file": "behavior.js", "export": "mount" }`.
 Export a function `mount(root)` that queries only inside that example and returns
@@ -136,8 +144,14 @@ The generated child has its own language, direction, registration, styles, and
 behavior. Parent pages use a permanent iframe with a stable URL and a standalone
 link; they do not mount child styles or behavior in the parent.
 
+Children default to `examples/documents/<id>.html`. To retain an existing public
+URL, set `live.output` to a named HTML file under `demo/` or `examples/documents/`,
+such as `"demo/no-script.html"`. Outputs cannot replace another page or document.
+For a script-free native fallback, point `live.registration` at an empty authored
+file and omit behavior; the compiler adds no registration script.
+
 Author document HTML, embedded CSS, and registration URLs for the generated
-child at `examples/documents/<id>.html`, not for the metadata file or parent
+child's output location, not for the metadata file or parent
 demo page. For example, an image emitted at `examples/assets/detail.png` uses
 `../assets/detail.png` in the child, while an inline demo uses
 `../examples/assets/detail.png`. Local registration from the child can use
