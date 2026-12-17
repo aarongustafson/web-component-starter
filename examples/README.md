@@ -115,8 +115,10 @@ Staged README links stay local only when their targets are included in the site;
 editing guides and other source documents link to the declared repository.
 
 The version lifecycle rebuilds and stages every compiler output, including child
-documents and assets, along with the updated authored CDN registration. The
-compiler's `--stage` option is for this explicit release workflow; normal builds
+documents and assets, along with the updated authored CDN registration. The pin
+updater edits that source, not a generated `demo/esm.html`; renaming or omitting
+the page does not change the template's authored pin source. The compiler's
+`--stage` option is for this explicit release workflow; normal builds
 do not stage Git files or change versions.
 
 The public-site allowlist is not the npm package file list. The starter publishes

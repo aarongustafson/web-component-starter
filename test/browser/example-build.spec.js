@@ -203,7 +203,7 @@ test('initializes independent examples while an optional behavior is still loadi
 	});
 	await page.route('**/examples/unpkg/behavior.js', async (route) => {
 		await blocked;
-		await route.continue();
+		await route.fallback();
 	});
 	await page.goto('http://code-demo.test/behavior-fixture/demo/index.html', {
 		waitUntil: 'commit',
@@ -217,6 +217,10 @@ test('initializes independent examples while an optional behavior is still loadi
 		release();
 		await page.waitForLoadState('load');
 	}
+	await expect(page.locator('#automatic-registration .demo')).toHaveAttribute(
+		'data-mount-count',
+		'1',
+	);
 });
 
 test('reports a failed behavior without preventing other examples from initializing', async ({

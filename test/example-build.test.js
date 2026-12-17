@@ -13,6 +13,7 @@ import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, expect, it } from 'vitest';
+import { format, resolveConfig } from 'prettier';
 import { buildExamples, selectSource } from '../scripts/build-examples.js';
 import { buildPages } from '../scripts/build-pages.js';
 
@@ -64,6 +65,23 @@ async function documentFixture(output) {
 	);
 	return root;
 }
+
+it('keeps embedded grid styles stable under the project HTML formatter', async () => {
+	const root = await documentFixture('demo/no-script.html');
+	await cp('.prettierrc', join(root, '.prettierrc'));
+	await writeFile(
+		join(root, 'examples/styles.css'),
+		'[data-controls] {\n\tgrid-template-columns: minmax(4.5rem, 1fr) minmax(0, 2fr) minmax(\n\t\t4.5rem,\n\t\t1fr\n\t);\n}\n',
+	);
+	const outputs = await buildExamples({ cwd: root, write: false });
+	const html = outputs.get('demo/no-script.html');
+	expect(
+		await format(html, {
+			...(await resolveConfig(join(root, 'package.json'))),
+			parser: 'html',
+		}),
+	).toBe(html);
+});
 
 it('keeps source coordinates and highlighting while using two-space indentation', () => {
 	const source = selectSource(
@@ -462,74 +480,98 @@ it('rejects unsafe and missing public inputs before replacing a previous stage',
 	}
 });
 
-it('version updates rebuild catalog and registration while retaining publishing hooks', async () => {
-	const root = await fixture();
-	await mkdir(join(root, 'scripts'));
-	for (const file of ['build-examples.js', 'update-demo-versions.js'])
-		await cp(`scripts/${file}`, join(root, 'scripts', file));
-	const registrationPath = join(root, 'examples/esm/registration.html');
-	const originalPackage = JSON.parse(
-		await readFile(join(root, 'package.json'), 'utf8'),
-	);
-	await writeFile(
-		registrationPath,
-		(await readFile(registrationPath, 'utf8')).replace(
-			`@${originalPackage.version}/`,
-			'@0.0.2-beta.0+build.1/',
-		),
-	);
-	const metadataPath = join(root, 'examples/basic/example.json');
-	const metadata = JSON.parse(await readFile(metadataPath, 'utf8'));
-	metadata.live = {
-		...metadata.live,
-		context: 'document',
-		registration: 'registration.html',
-	};
-	metadata.sources = [{ file: 'registration.html', language: 'html' }];
-	await cp(registrationPath, join(root, 'examples/basic/registration.html'));
-	metadata.frame = {
-		title: 'Versioned document',
-		openLabel: 'Open separately',
-		height: 480,
-	};
-	await writeFile(metadataPath, JSON.stringify(metadata));
-	execFileSync('git', ['init', '--quiet'], { cwd: root });
-	await buildExamples({ cwd: root });
-	execFileSync('git', ['add', '.'], { cwd: root });
-	const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
-	pkg.version = '0.0.2';
-	await writeFile(join(root, 'package.json'), JSON.stringify(pkg));
-	execFileSync(process.execPath, ['scripts/update-demo-versions.js'], {
-		cwd: root,
-	});
-
-	const outputs = await buildExamples({ cwd: root, stage: true });
-	expect(
-		await readFile(join(root, 'examples/esm/registration.html'), 'utf8'),
-	).toContain('@0.0.2/');
-	expect(
-		JSON.parse(await readFile(join(root, 'examples/catalog.json'), 'utf8'))
-			.component.version,
-	).toBe('0.0.2');
-	expect(pkg.scripts.version).toContain('git add');
-	expect(pkg.scripts.version).toContain('examples:build');
-	expect(pkg.scripts.version).toContain('--stage');
-	expect(pkg.scripts.postversion).toBe('git push --follow-tags');
-	for (const file of [
-		'demo/index.html',
-		'demo/esm.html',
-		'examples/documents/basic-example.html',
-		'examples/catalog.json',
-	]) {
-		const staged = execFileSync('git', ['show', `:${file}`], {
+it.each(['demo/esm.html', 'demo/modules.html', null])(
+	'version updates rebuild catalog and registration with esm output %s while retaining publishing hooks',
+	async (esmOutput) => {
+		const root = await fixture();
+		const indexPath = join(root, 'examples/index.json');
+		const index = JSON.parse(await readFile(indexPath, 'utf8'));
+		index.pages = index.pages.flatMap((page) =>
+			page.output !== 'demo/esm.html'
+				? [page]
+				: esmOutput
+					? [{ ...page, output: esmOutput }]
+					: [],
+		);
+		await writeFile(indexPath, JSON.stringify(index));
+		if (esmOutput !== 'demo/esm.html')
+			await rm(join(root, 'demo/esm.html'));
+		await mkdir(join(root, 'scripts'));
+		for (const file of ['build-examples.js', 'update-demo-versions.js'])
+			await cp(`scripts/${file}`, join(root, 'scripts', file));
+		const registrationPath = join(root, 'examples/esm/registration.html');
+		const originalPackage = JSON.parse(
+			await readFile(join(root, 'package.json'), 'utf8'),
+		);
+		await writeFile(
+			registrationPath,
+			(await readFile(registrationPath, 'utf8')).replace(
+				`@${originalPackage.version}/`,
+				'@0.0.2-beta.0+build.1/',
+			),
+		);
+		const metadataPath = join(root, 'examples/basic/example.json');
+		const metadata = JSON.parse(await readFile(metadataPath, 'utf8'));
+		metadata.live = {
+			...metadata.live,
+			context: 'document',
+			registration: 'registration.html',
+		};
+		metadata.sources = [{ file: 'registration.html', language: 'html' }];
+		await cp(
+			registrationPath,
+			join(root, 'examples/basic/registration.html'),
+		);
+		metadata.frame = {
+			title: 'Versioned document',
+			openLabel: 'Open separately',
+			height: 480,
+		};
+		await writeFile(metadataPath, JSON.stringify(metadata));
+		execFileSync('git', ['init', '--quiet'], { cwd: root });
+		await buildExamples({ cwd: root });
+		execFileSync('git', ['add', '.'], { cwd: root });
+		const pkg = JSON.parse(
+			await readFile(join(root, 'package.json'), 'utf8'),
+		);
+		pkg.version = '0.0.2';
+		await writeFile(join(root, 'package.json'), JSON.stringify(pkg));
+		execFileSync(process.execPath, ['scripts/update-demo-versions.js'], {
 			cwd: root,
-			encoding: 'utf8',
 		});
-		expect(staged).toBe(outputs.get(file));
-		expect(staged).toContain('@0.0.2/');
-		expect(staged).not.toContain('beta');
-	}
-});
+
+		const outputs = await buildExamples({ cwd: root, stage: true });
+		expect(
+			await readFile(
+				join(root, 'examples/esm/registration.html'),
+				'utf8',
+			),
+		).toContain('@0.0.2/');
+		expect(
+			JSON.parse(
+				await readFile(join(root, 'examples/catalog.json'), 'utf8'),
+			).component.version,
+		).toBe('0.0.2');
+		expect(pkg.scripts.version).toContain('git add');
+		expect(pkg.scripts.version).toContain('examples:build');
+		expect(pkg.scripts.version).toContain('--stage');
+		expect(pkg.scripts.postversion).toBe('git push --follow-tags');
+		for (const file of [
+			'demo/index.html',
+			...(esmOutput ? [esmOutput] : []),
+			'examples/documents/basic-example.html',
+			'examples/catalog.json',
+		]) {
+			const staged = execFileSync('git', ['show', `:${file}`], {
+				cwd: root,
+				encoding: 'utf8',
+			});
+			expect(staged).toBe(outputs.get(file));
+			expect(staged).toContain('@0.0.2/');
+			expect(staged).not.toContain('beta');
+		}
+	},
+);
 
 it('refreshes prerelease URLs in generated snippets independently of authored source updates', async () => {
 	const root = await fixture();

@@ -517,10 +517,8 @@ ${codeLiveTabs ? '</tabbed-interface>' : ''}</div></section>`;
 			: null;
 		if (behaviorImport && !behaviorImport.startsWith('.'))
 			behaviorImport = `./${behaviorImport}`;
-		outputs.set(
-			documentOutput,
-			await pretty(
-				`<!doctype html>
+		const html = await pretty(
+			`<!doctype html>
 <html lang="${escapeHTML(example.lang)}" dir="${escapeHTML(example.dir)}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHTML(example.frame.title)}</title>
@@ -529,9 +527,10 @@ ${codeLiveTabs ? '</tabbed-interface>' : ''}</div></section>`;
 ${example.registration}
 ${behaviorImport ? `<script type="module">import { ${example.live.behavior.export} } from ${JSON.stringify(behaviorImport)};\n${example.live.behavior.export}(document.body);</script>` : ''}
 </body></html>`,
-				'html',
-			),
+			'html',
 		);
+		// Normalize embedded styles in their final HTML indentation context.
+		outputs.set(documentOutput, await pretty(html, 'html'));
 	}
 	outputs.set(
 		'demo/example-behaviors.js',
