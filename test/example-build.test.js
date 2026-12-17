@@ -66,6 +66,28 @@ async function documentFixture(output) {
 	return root;
 }
 
+it('preserves grouped examples in the top-level styled walkthrough order', async () => {
+	const root = await fixture();
+	const path = join(root, 'examples/index.json');
+	const index = JSON.parse(await readFile(path, 'utf8'));
+	index.pages[0].sections[1] = {
+		id: 'labels',
+		title: 'Labels',
+		description: 'attribute/description.html',
+		examples: [index.pages[0].sections[1].example],
+	};
+	await writeFile(path, JSON.stringify(index));
+	const outputs = await buildExamples({ cwd: root, write: false });
+	const template = document.createElement('template');
+	template.innerHTML = outputs.get('demo/index.html');
+	expect(
+		Array.from(
+			template.content.querySelectorAll('main > .demo-section'),
+			(section) => section.id,
+		),
+	).toEqual(['basic-example', 'labels']);
+});
+
 it('keeps embedded grid styles stable under the project HTML formatter', async () => {
 	const root = await documentFixture('demo/no-script.html');
 	await cp('.prettierrc', join(root, '.prettierrc'));

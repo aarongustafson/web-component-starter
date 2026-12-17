@@ -453,7 +453,7 @@ ${codeLiveTabs ? '</tabbed-interface>' : ''}</div></section>`;
 			const section = page.sections[i];
 			if (section.example) continue;
 			sections[i] =
-				`<section id="${escapeHTML(section.id)}"><h2>${escapeHTML(section.title)}</h2>${await read(section.description)}${section.examples.map((file) => render(examples.get(file), 3)).join('\n')}</section>`;
+				`<section class="demo-section" id="${escapeHTML(section.id)}"><h2>${escapeHTML(section.title)}</h2>${await read(section.description)}${section.examples.map((file) => render(examples.get(file), 3)).join('\n')}</section>`;
 		}
 		const values = {
 			title: escapeHTML(page.title),
