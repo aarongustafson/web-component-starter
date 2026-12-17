@@ -390,6 +390,11 @@ export async function buildExamples({
 	};
 	const pageLang = rootAttribute('lang');
 	const pageDir = rootAttribute('dir', 'ltr');
+	const navigationLabels = {
+		'demo/index.html': 'All examples',
+		'demo/esm.html': 'esm.sh example',
+		'demo/unpkg.html': 'unpkg example',
+	};
 	for (const page of index.pages) {
 		if (!isDemoPagePath(page.output))
 			throw new Error(`Unsupported demo output: ${page.output}`);
@@ -464,7 +469,7 @@ ${codeLiveTabs ? '</tabbed-interface>' : ''}</div></section>`;
 				.filter((candidate) => candidate !== page)
 				.map(
 					(candidate) =>
-						`<a href="./${basename(candidate.output)}">${candidate.output.endsWith('index.html') ? 'All examples' : candidate.output.endsWith('esm.html') ? 'esm.sh example' : 'unpkg example'}</a>`,
+						`<a href="./${basename(candidate.output)}">${escapeHTML(navigationLabels[candidate.output] ?? candidate.title)}</a>`,
 				)
 				.join('\n'),
 			content: `${page.notice ? await read(page.notice) : ''}\n${sections.join('\n')}`,

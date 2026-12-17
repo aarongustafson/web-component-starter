@@ -265,12 +265,18 @@ it('stages the authored page set without requiring an unconfigured CDN page', as
 	const root = await fixture();
 	const path = join(root, 'examples/index.json');
 	const index = JSON.parse(await readFile(path, 'utf8'));
-	index.pages.find((page) => page.output === 'demo/unpkg.html').output =
-		'demo/shared-labels.html';
+	const sharedPage = index.pages.find(
+		(page) => page.output === 'demo/unpkg.html',
+	);
+	sharedPage.output = 'demo/shared-labels.html';
+	sharedPage.title = 'Shared labels & wording';
 	await writeFile(path, JSON.stringify(index));
 	await buildExamples({ cwd: root });
 	await rm(join(root, 'demo/unpkg.html'));
 	const output = await buildPages({ cwd: root });
+	expect(await readFile(join(output, 'demo/index.html'), 'utf8')).toContain(
+		'<a href="./shared-labels.html">Shared labels &amp; wording</a>',
+	);
 	expect(
 		await readFile(join(output, 'demo/shared-labels.html'), 'utf8'),
 	).toContain('automatic-registration');

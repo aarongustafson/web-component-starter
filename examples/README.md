@@ -30,6 +30,7 @@ don’t hardcode shared tabs controls into a shell that also serves static pages
 Page outputs use `demo/<name>.html`, with lowercase letters, digits, and hyphens.
 Pages staging includes the pages declared in `index.json`; it does not require
 all three starter page names or copy undeclared pages from an older build.
+Additional pages use their authored title as the navigation label.
 
 ```json
 {
