@@ -9,8 +9,11 @@ import {
 	writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterEach, expect, it } from 'vitest';
+import { format, resolveConfig } from 'prettier';
 import { buildExamples, selectSource } from '../scripts/build-examples.js';
 import { buildPages } from '../scripts/build-pages.js';
 
@@ -37,6 +40,70 @@ async function fixture() {
 		await cp(file, join(root, file), { recursive: true });
 	return root;
 }
+
+async function documentFixture(output) {
+	const root = await fixture();
+	const path = join(root, 'examples/basic/example.json');
+	const metadata = JSON.parse(await readFile(path, 'utf8'));
+	metadata.live = {
+		html: 'example.html',
+		context: 'document',
+		registration: 'empty-registration.html',
+		output,
+	};
+	metadata.frame = {
+		title: 'Native form',
+		openLabel: 'Open native form',
+		height: 400,
+	};
+	metadata.storybook = false;
+	await writeFile(path, JSON.stringify(metadata));
+	await writeFile(join(root, 'examples/basic/empty-registration.html'), '');
+	await writeFile(
+		join(root, 'examples/basic/example.html'),
+		'<dialog id="native-form" open><form method="dialog"><fieldset><legend>Contact</legend><input required></fieldset><fieldset><legend>Notes</legend><textarea></textarea></fieldset><button>Send</button></form></dialog>',
+	);
+	return root;
+}
+
+it('preserves grouped examples in the top-level styled walkthrough order', async () => {
+	const root = await fixture();
+	const path = join(root, 'examples/index.json');
+	const index = JSON.parse(await readFile(path, 'utf8'));
+	index.pages[0].sections[1] = {
+		id: 'labels',
+		title: 'Labels',
+		description: 'attribute/description.html',
+		examples: [index.pages[0].sections[1].example],
+	};
+	await writeFile(path, JSON.stringify(index));
+	const outputs = await buildExamples({ cwd: root, write: false });
+	const template = document.createElement('template');
+	template.innerHTML = outputs.get('demo/index.html');
+	expect(
+		Array.from(
+			template.content.querySelectorAll('main > .demo-section'),
+			(section) => section.id,
+		),
+	).toEqual(['basic-example', 'labels']);
+});
+
+it('keeps embedded grid styles stable under the project HTML formatter', async () => {
+	const root = await documentFixture('demo/no-script.html');
+	await cp('.prettierrc', join(root, '.prettierrc'));
+	await writeFile(
+		join(root, 'examples/styles.css'),
+		'[data-controls] {\n\tgrid-template-columns: minmax(4.5rem, 1fr) minmax(0, 2fr) minmax(\n\t\t4.5rem,\n\t\t1fr\n\t);\n}\n',
+	);
+	const outputs = await buildExamples({ cwd: root, write: false });
+	const html = outputs.get('demo/no-script.html');
+	expect(
+		await format(html, {
+			...(await resolveConfig(join(root, 'package.json'))),
+			parser: 'html',
+		}),
+	).toBe(html);
+});
 
 it('keeps source coordinates and highlighting while using two-space indentation', () => {
 	const source = selectSource(
@@ -236,6 +303,119 @@ it('stages only declared public files, not authoring inputs or development depen
 	expect(readme).toContain('href="demo/index.html"');
 });
 
+it('stages the authored page set without requiring an unconfigured CDN page', async () => {
+	const root = await fixture();
+	const path = join(root, 'examples/index.json');
+	const index = JSON.parse(await readFile(path, 'utf8'));
+	const sharedPage = index.pages.find(
+		(page) => page.output === 'demo/unpkg.html',
+	);
+	sharedPage.output = 'demo/shared-labels.html';
+	sharedPage.title = 'Shared labels & wording';
+	await writeFile(path, JSON.stringify(index));
+	await buildExamples({ cwd: root });
+	await rm(join(root, 'demo/unpkg.html'));
+	const output = await buildPages({ cwd: root });
+	expect(await readFile(join(output, 'demo/index.html'), 'utf8')).toContain(
+		'<a href="./shared-labels.html">Shared labels &amp; wording</a>',
+	);
+	expect(
+		await readFile(join(output, 'demo/shared-labels.html'), 'utf8'),
+	).toContain('automatic-registration');
+	await expect(
+		readFile(join(output, 'demo/unpkg.html')),
+	).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+it('preserves a script-free document at its existing public demo URL', async () => {
+	const root = await documentFixture('demo/no-script.html');
+	const outputs = await buildExamples({ cwd: root });
+	expect(outputs.get('demo/index.html')).toContain('src="no-script.html"');
+	const child = outputs.get('demo/no-script.html');
+	const template = document.createElement('template');
+	template.innerHTML = child;
+	expect(template.content.querySelectorAll('script')).toHaveLength(0);
+	expect(
+		template.content.querySelectorAll('#native-form fieldset'),
+	).toHaveLength(2);
+	const output = await buildPages({ cwd: root });
+	expect(await readFile(join(output, 'demo/no-script.html'), 'utf8')).toBe(
+		child,
+	);
+});
+
+it.each(['../outside.html', 'demo/../outside.html', 'demo/index.html'])(
+	'rejects unsafe or conflicting document output %s before writing',
+	async (output) => {
+		const root = await documentFixture(output);
+		const original = await readFile(join(root, 'demo/index.html'), 'utf8');
+		await expect(buildExamples({ cwd: root })).rejects.toThrow(
+			/document.*output|collision/i,
+		);
+		expect(await readFile(join(root, 'demo/index.html'), 'utf8')).toBe(
+			original,
+		);
+	},
+);
+
+it.each(['../outside.html', 'package.json'])(
+	'rejects an invalid authored page output %s before replacing a previous stage',
+	async (output) => {
+		const root = await fixture();
+		await buildExamples({ cwd: root });
+		const path = join(root, 'examples/index.json');
+		const index = JSON.parse(await readFile(path, 'utf8'));
+		index.pages[0].output = output;
+		await writeFile(path, JSON.stringify(index));
+		await mkdir(join(root, '_site'));
+		await writeFile(
+			join(root, '_site/previous.txt'),
+			'Keep the previous site',
+		);
+		await expect(buildPages({ cwd: root })).rejects.toThrow(/page output/i);
+		expect(await readFile(join(root, '_site/previous.txt'), 'utf8')).toBe(
+			'Keep the previous site',
+		);
+	},
+);
+
+it('reuses a declared public runtime stylesheet without duplicating its source', async () => {
+	const root = await fixture();
+	const path = join(root, 'examples/index.json');
+	const index = JSON.parse(await readFile(path, 'utf8'));
+	index.publicFiles.push('component.css');
+	index.styles.unshift('../component.css');
+	await writeFile(path, JSON.stringify(index));
+	const css = '.runtime-control { display: flex; }\n';
+	await writeFile(join(root, 'component.css'), css);
+	const outputs = await buildExamples({ cwd: root });
+	expect(JSON.parse(outputs.get('examples/catalog.json')).styles).toContain(
+		css,
+	);
+	expect(outputs.get('demo/styles.css').replace(/\s+/g, ' ')).toContain(
+		css.replace(/\s+/g, ' '),
+	);
+	const output = await buildPages({ cwd: root });
+	expect(await readFile(join(output, 'component.css'), 'utf8')).toBe(css);
+	expect(await readFile(join(root, 'component.css'), 'utf8')).toBe(css);
+});
+
+it.each(['../private.css', '../README.md'])(
+	'refuses parent style input %s outside the declared public CSS contract',
+	async (file) => {
+		const root = await fixture();
+		const path = join(root, 'examples/index.json');
+		const index = JSON.parse(await readFile(path, 'utf8'));
+		index.styles.push(file);
+		await writeFile(path, JSON.stringify(index));
+		await writeFile(
+			join(root, 'private.css'),
+			'.private { display: none; }',
+		);
+		await expect(buildExamples({ cwd: root })).rejects.toThrow();
+	},
+);
+
 it('keeps child styles, behavior, and binary assets out of the parent context', async () => {
 	const root = await fixture();
 	const indexPath = join(root, 'examples/index.json');
@@ -322,74 +502,98 @@ it('rejects unsafe and missing public inputs before replacing a previous stage',
 	}
 });
 
-it('version updates rebuild catalog and registration while retaining publishing hooks', async () => {
-	const root = await fixture();
-	await mkdir(join(root, 'scripts'));
-	for (const file of ['build-examples.js', 'update-demo-versions.js'])
-		await cp(`scripts/${file}`, join(root, 'scripts', file));
-	const registrationPath = join(root, 'examples/esm/registration.html');
-	const originalPackage = JSON.parse(
-		await readFile(join(root, 'package.json'), 'utf8'),
-	);
-	await writeFile(
-		registrationPath,
-		(await readFile(registrationPath, 'utf8')).replace(
-			`@${originalPackage.version}/`,
-			'@0.0.2-beta.0+build.1/',
-		),
-	);
-	const metadataPath = join(root, 'examples/basic/example.json');
-	const metadata = JSON.parse(await readFile(metadataPath, 'utf8'));
-	metadata.live = {
-		...metadata.live,
-		context: 'document',
-		registration: 'registration.html',
-	};
-	metadata.sources = [{ file: 'registration.html', language: 'html' }];
-	await cp(registrationPath, join(root, 'examples/basic/registration.html'));
-	metadata.frame = {
-		title: 'Versioned document',
-		openLabel: 'Open separately',
-		height: 480,
-	};
-	await writeFile(metadataPath, JSON.stringify(metadata));
-	execFileSync('git', ['init', '--quiet'], { cwd: root });
-	await buildExamples({ cwd: root });
-	execFileSync('git', ['add', '.'], { cwd: root });
-	const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
-	pkg.version = '0.0.2';
-	await writeFile(join(root, 'package.json'), JSON.stringify(pkg));
-	execFileSync(process.execPath, ['scripts/update-demo-versions.js'], {
-		cwd: root,
-	});
-
-	const outputs = await buildExamples({ cwd: root, stage: true });
-	expect(
-		await readFile(join(root, 'examples/esm/registration.html'), 'utf8'),
-	).toContain('@0.0.2/');
-	expect(
-		JSON.parse(await readFile(join(root, 'examples/catalog.json'), 'utf8'))
-			.component.version,
-	).toBe('0.0.2');
-	expect(pkg.scripts.version).toContain('git add');
-	expect(pkg.scripts.version).toContain('examples:build');
-	expect(pkg.scripts.version).toContain('--stage');
-	expect(pkg.scripts.postversion).toBe('git push --follow-tags');
-	for (const file of [
-		'demo/index.html',
-		'demo/esm.html',
-		'examples/documents/basic-example.html',
-		'examples/catalog.json',
-	]) {
-		const staged = execFileSync('git', ['show', `:${file}`], {
+it.each(['demo/esm.html', 'demo/modules.html', null])(
+	'version updates rebuild catalog and registration with esm output %s while retaining publishing hooks',
+	async (esmOutput) => {
+		const root = await fixture();
+		const indexPath = join(root, 'examples/index.json');
+		const index = JSON.parse(await readFile(indexPath, 'utf8'));
+		index.pages = index.pages.flatMap((page) =>
+			page.output !== 'demo/esm.html'
+				? [page]
+				: esmOutput
+					? [{ ...page, output: esmOutput }]
+					: [],
+		);
+		await writeFile(indexPath, JSON.stringify(index));
+		if (esmOutput !== 'demo/esm.html')
+			await rm(join(root, 'demo/esm.html'));
+		await mkdir(join(root, 'scripts'));
+		for (const file of ['build-examples.js', 'update-demo-versions.js'])
+			await cp(`scripts/${file}`, join(root, 'scripts', file));
+		const registrationPath = join(root, 'examples/esm/registration.html');
+		const originalPackage = JSON.parse(
+			await readFile(join(root, 'package.json'), 'utf8'),
+		);
+		await writeFile(
+			registrationPath,
+			(await readFile(registrationPath, 'utf8')).replace(
+				`@${originalPackage.version}/`,
+				'@0.0.2-beta.0+build.1/',
+			),
+		);
+		const metadataPath = join(root, 'examples/basic/example.json');
+		const metadata = JSON.parse(await readFile(metadataPath, 'utf8'));
+		metadata.live = {
+			...metadata.live,
+			context: 'document',
+			registration: 'registration.html',
+		};
+		metadata.sources = [{ file: 'registration.html', language: 'html' }];
+		await cp(
+			registrationPath,
+			join(root, 'examples/basic/registration.html'),
+		);
+		metadata.frame = {
+			title: 'Versioned document',
+			openLabel: 'Open separately',
+			height: 480,
+		};
+		await writeFile(metadataPath, JSON.stringify(metadata));
+		execFileSync('git', ['init', '--quiet'], { cwd: root });
+		await buildExamples({ cwd: root });
+		execFileSync('git', ['add', '.'], { cwd: root });
+		const pkg = JSON.parse(
+			await readFile(join(root, 'package.json'), 'utf8'),
+		);
+		pkg.version = '0.0.2';
+		await writeFile(join(root, 'package.json'), JSON.stringify(pkg));
+		execFileSync(process.execPath, ['scripts/update-demo-versions.js'], {
 			cwd: root,
-			encoding: 'utf8',
 		});
-		expect(staged).toBe(outputs.get(file));
-		expect(staged).toContain('@0.0.2/');
-		expect(staged).not.toContain('beta');
-	}
-});
+
+		const outputs = await buildExamples({ cwd: root, stage: true });
+		expect(
+			await readFile(
+				join(root, 'examples/esm/registration.html'),
+				'utf8',
+			),
+		).toContain('@0.0.2/');
+		expect(
+			JSON.parse(
+				await readFile(join(root, 'examples/catalog.json'), 'utf8'),
+			).component.version,
+		).toBe('0.0.2');
+		expect(pkg.scripts.version).toContain('git add');
+		expect(pkg.scripts.version).toContain('examples:build');
+		expect(pkg.scripts.version).toContain('--stage');
+		expect(pkg.scripts.postversion).toBe('git push --follow-tags');
+		for (const file of [
+			'demo/index.html',
+			...(esmOutput ? [esmOutput] : []),
+			'examples/documents/basic-example.html',
+			'examples/catalog.json',
+		]) {
+			const staged = execFileSync('git', ['show', `:${file}`], {
+				cwd: root,
+				encoding: 'utf8',
+			});
+			expect(staged).toBe(outputs.get(file));
+			expect(staged).toContain('@0.0.2/');
+			expect(staged).not.toContain('beta');
+		}
+	},
+);
 
 it('refreshes prerelease URLs in generated snippets independently of authored source updates', async () => {
 	const root = await fixture();
@@ -428,7 +632,7 @@ it('mounts only behavior roots present on the current demo page', async () => {
 		await writeFile(path, JSON.stringify(metadata));
 		await writeFile(
 			join(root, `examples/${name}/behavior.js`),
-			'export function mount(root) { root.mounts++; }\n',
+			'export function mount(root) { root.mounts++; globalThis.behaviorMounted?.(); }\n',
 		);
 	}
 	await buildExamples({ cwd: root });
@@ -438,14 +642,17 @@ it('mounts only behavior roots present on the current demo page', async () => {
 			'--input-type=module',
 			'-e',
 			`import assert from 'node:assert/strict';
-const root = { mounts: 0 };
-globalThis.document = {
-	querySelector(selector) {
-		return selector === '#attribute-example .demo' ? root : null;
-	},
-};
+import { Window } from ${JSON.stringify(pathToFileURL(createRequire(resolve('package.json')).resolve('happy-dom')).href)};
+const window = new Window();
+globalThis.document = window.document;
+document.body.innerHTML = '<section id="attribute-example"><div class="code-demo-pair"><div class="demo"></div></div></section>';
+const root = document.querySelector('.demo');
+root.mounts = 0;
+const mounted = new Promise((resolve) => { globalThis.behaviorMounted = resolve; });
 await import('./demo/example-behaviors.js');
-assert.equal(root.mounts, 1);`,
+await mounted;
+assert.equal(root.mounts, 1);
+await window.happyDOM.abort();`,
 		],
 		{ cwd: root },
 	);

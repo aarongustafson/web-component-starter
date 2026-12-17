@@ -17,15 +17,6 @@ const versionURL = new RegExp(
 	'g',
 );
 
-// Update esm.html
-const esmPath = join(rootDir, 'demo', 'esm.html');
-let esmContent = readFileSync(esmPath, 'utf-8');
-
-// Replace version in the esm.sh URL
-esmContent = esmContent.replace(versionURL, `$1${version}/`);
-
-writeFileSync(esmPath, esmContent, 'utf-8');
-
 const registrationPath = join(rootDir, 'examples', 'esm', 'registration.html');
 const registration = readFileSync(registrationPath, 'utf-8').replace(
 	versionURL,
@@ -33,4 +24,4 @@ const registration = readFileSync(registrationPath, 'utf-8').replace(
 );
 writeFileSync(registrationPath, registration, 'utf-8');
 
-console.log(`✓ Updated demo/esm.html to version ${version}`);
+console.log(`✓ Updated authored esm.sh registration to version ${version}`);
