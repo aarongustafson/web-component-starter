@@ -10,6 +10,7 @@ import { buildPages } from '../../scripts/build-pages.js';
 const pkg = JSON.parse(await readFile('package.json', 'utf8'));
 const tag = pkg.name.split('/').at(-1).toLowerCase();
 let documentRoot;
+let behaviorRoot;
 let mixedPages;
 
 test.beforeAll(async () => {
@@ -122,10 +123,125 @@ test.beforeAll(async () => {
 	);
 	await buildExamples({ cwd: documentRoot });
 	await buildPages({ cwd: documentRoot });
+	behaviorRoot = await mkdtemp(join(tmpdir(), 'starter-behavior-demo-'));
+	await cp(documentRoot, behaviorRoot, { recursive: true });
+	const behaviorIndexPath = join(behaviorRoot, 'examples/index.json');
+	const behaviorIndex = JSON.parse(await readFile(behaviorIndexPath, 'utf8'));
+	behaviorIndex.pages[0].sections[1] = {
+		id: 'manual-registration',
+		title: 'Legacy group alias',
+		description: 'attribute/description.html',
+		examples: ['attribute/example.json'],
+	};
+	behaviorIndex.pages[0].sections.push({ example: 'unpkg/example.json' });
+	await writeFile(behaviorIndexPath, JSON.stringify(behaviorIndex));
+	for (const folder of ['attribute', 'esm', 'unpkg']) {
+		const path = join(behaviorRoot, `examples/${folder}/example.json`);
+		const metadata = JSON.parse(await readFile(path, 'utf8'));
+		metadata.live.behavior = { file: 'behavior.js', export: 'mount' };
+		await writeFile(path, JSON.stringify(metadata));
+		await writeFile(
+			join(behaviorRoot, `examples/${folder}/behavior.js`),
+			'export function mount(root) { root.dataset.mountCount = String(Number(root.dataset.mountCount ?? 0) + 1); return () => {}; }\n',
+		);
+	}
+	await buildExamples({ cwd: behaviorRoot });
+	await buildPages({ cwd: behaviorRoot });
 });
 
 test.afterAll(async () => {
 	if (documentRoot) await rm(documentRoot, { recursive: true, force: true });
+	if (behaviorRoot) await rm(behaviorRoot, { recursive: true, force: true });
+});
+
+async function serveBehaviorFixture(page) {
+	await serveDemo(page);
+	await page.route(
+		'http://code-demo.test/behavior-fixture/**',
+		async (route) => {
+			const path = new URL(route.request().url()).pathname.slice(
+				'/behavior-fixture/'.length,
+			);
+			await route.fulfill({
+				body: await readFile(join(behaviorRoot, '_site', path)),
+				contentType: path.endsWith('.js')
+					? 'text/javascript'
+					: path.endsWith('.css')
+						? 'text/css'
+						: path.endsWith('.svg')
+							? 'image/svg+xml'
+							: 'text/html',
+			});
+		},
+	);
+}
+
+test('mounts only an example’s own live root, not a legacy group alias', async ({
+	page,
+}) => {
+	const requests = [];
+	page.on('request', (request) => {
+		if (request.url().endsWith('/examples/esm/behavior.js'))
+			requests.push(request.url());
+	});
+	await serveBehaviorFixture(page);
+	await page.goto('http://code-demo.test/behavior-fixture/demo/index.html');
+	await expect(page.locator('#attribute-example .demo')).toHaveAttribute(
+		'data-mount-count',
+		'1',
+	);
+	expect(requests).toEqual([]);
+});
+
+test('initializes independent examples while an optional behavior is still loading', async ({
+	page,
+}) => {
+	await serveBehaviorFixture(page);
+	let release;
+	const blocked = new Promise((resolve) => {
+		release = resolve;
+	});
+	await page.route('**/examples/unpkg/behavior.js', async (route) => {
+		await blocked;
+		await route.continue();
+	});
+	await page.goto('http://code-demo.test/behavior-fixture/demo/index.html', {
+		waitUntil: 'commit',
+	});
+	try {
+		await expect(page.locator('#attribute-example .demo')).toHaveAttribute(
+			'data-mount-count',
+			'1',
+		);
+	} finally {
+		release();
+		await page.waitForLoadState('load');
+	}
+});
+
+test('reports a failed behavior without preventing other examples from initializing', async ({
+	page,
+}) => {
+	const errors = [];
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+	await serveBehaviorFixture(page);
+	await page.route('**/examples/unpkg/behavior.js', (route) =>
+		route.abort('failed'),
+	);
+	await page.goto('http://code-demo.test/behavior-fixture/demo/index.html');
+	await expect(page.locator('#attribute-example .demo')).toHaveAttribute(
+		'data-mount-count',
+		'1',
+	);
+	await expect
+		.poll(() =>
+			errors.some((message) =>
+				message.includes('Example behavior could not load:'),
+			),
+		)
+		.toBe(true);
 });
 
 test('a shared shell keeps static pages quiet and other pages’ tabs operable', async ({

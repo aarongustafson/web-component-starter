@@ -77,6 +77,10 @@ For behavior, set `live.behavior` to `{ "file": "behavior.js", "export": "mount"
 Export a function `mount(root)` that queries only inside that example and returns
 a cleanup function for listeners, timers, and other resources. Document-level
 registration is separate from mounting. Displayed source is not executed.
+Static pages load each present example’s behavior independently, after finding
+its own Code/Live pair. A delayed or failed module does not prevent other
+examples from initializing. Failed imports or mounts report the example ID in
+the console; keep useful native markup while enhancement is unavailable.
 
 ## Declare public runtime files
 

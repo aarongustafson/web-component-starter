@@ -539,7 +539,14 @@ ${behaviorImport ? `<script type="module">import { ${example.live.behavior.expor
 			behaviors
 				.map(
 					(example, i) =>
-						`import { ${example.live.behavior.export} as mount${i} } from ${JSON.stringify(example.behaviorPath)};\nconst root${i} = document.querySelector('#${example.id} .demo');\nif (root${i}) mount${i}(root${i});`,
+						`const root${i} = document.getElementById(${JSON.stringify(example.id)})?.querySelector(':scope > .code-demo-pair > .demo, :scope > .code-demo-pair > tabbed-interface[data-demo-tabs] > .demo');
+if (root${i}) {
+	import(${JSON.stringify(example.behaviorPath)})
+		.then(({ ${example.live.behavior.export}: mount${i} }) => {
+			if (root${i}.isConnected) mount${i}(root${i});
+		})
+		.catch((error) => console.error('Example behavior could not load:', ${JSON.stringify(example.id)}, error));
+}`,
 				)
 				.join('\n'),
 			'babel',

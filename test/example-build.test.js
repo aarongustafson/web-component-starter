@@ -9,7 +9,9 @@ import {
 	writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterEach, expect, it } from 'vitest';
 import { buildExamples, selectSource } from '../scripts/build-examples.js';
 import { buildPages } from '../scripts/build-pages.js';
@@ -566,7 +568,7 @@ it('mounts only behavior roots present on the current demo page', async () => {
 		await writeFile(path, JSON.stringify(metadata));
 		await writeFile(
 			join(root, `examples/${name}/behavior.js`),
-			'export function mount(root) { root.mounts++; }\n',
+			'export function mount(root) { root.mounts++; globalThis.behaviorMounted?.(); }\n',
 		);
 	}
 	await buildExamples({ cwd: root });
@@ -576,14 +578,17 @@ it('mounts only behavior roots present on the current demo page', async () => {
 			'--input-type=module',
 			'-e',
 			`import assert from 'node:assert/strict';
-const root = { mounts: 0 };
-globalThis.document = {
-	querySelector(selector) {
-		return selector === '#attribute-example .demo' ? root : null;
-	},
-};
+import { Window } from ${JSON.stringify(pathToFileURL(createRequire(resolve('package.json')).resolve('happy-dom')).href)};
+const window = new Window();
+globalThis.document = window.document;
+document.body.innerHTML = '<section id="attribute-example"><div class="code-demo-pair"><div class="demo"></div></div></section>';
+const root = document.querySelector('.demo');
+root.mounts = 0;
+const mounted = new Promise((resolve) => { globalThis.behaviorMounted = resolve; });
 await import('./demo/example-behaviors.js');
-assert.equal(root.mounts, 1);`,
+await mounted;
+assert.equal(root.mounts, 1);
+await window.happyDOM.abort();`,
 		],
 		{ cwd: root },
 	);
