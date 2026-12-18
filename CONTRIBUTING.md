@@ -63,6 +63,20 @@ After merging a stack's base, retarget its child to `main` and wait for all
 required checks, including CodeQL when enabled. Missing checks do not count as
 passing.
 
+### CI while drafting
+
+Draft pull requests run lint and unit tests on Node.js 24. Marking a pull
+request ready for review runs the full Node.js matrix, coverage, browser
+checks, and npm 12 installation checks. Later pushes to a ready pull request,
+pushes to `main`, and manual CI runs also receive full verification.
+Returning a pull request to draft cancels its superseded CI run.
+
+Lint runs once in the normal Node.js matrix. Node.js 22 runs the unit suite
+with coverage instead of running it twice; npm 12 jobs retain their separate
+Linux and macOS toolchain checks. Skipped draft checks do not establish browser
+or release readiness. Wait for full checks on the final revision before merging.
+CI cancellation is scoped to pull requests, not publication or deployment.
+
 ## Development Setup
 
 Before changing demo files or common demo tests, read [Editing demos](demo/README.md).
