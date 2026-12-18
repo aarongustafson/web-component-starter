@@ -300,6 +300,15 @@ export async function buildExamples({
 						`Document examples require frame title, openLabel, positive height, and live.registration: ${file}`,
 					);
 				if (
+					metadata.live.head !== undefined &&
+					(!documentContext ||
+						typeof metadata.live.head !== 'string' ||
+						!metadata.live.head.trim())
+				)
+					throw new Error(
+						`Document head content requires a nonempty live.head path and document context: ${file}`,
+					);
+				if (
 					metadata.live.behavior &&
 					!/^[a-zA-Z_$][\w$]*$/.test(metadata.live.behavior.export)
 				) {
@@ -346,6 +355,15 @@ export async function buildExamples({
 								registration: versioned(
 									await localRead(metadata.live.registration),
 								),
+								...(metadata.live.head !== undefined
+									? {
+											head: versioned(
+												await localRead(
+													metadata.live.head,
+												),
+											),
+										}
+									: {}),
 							}
 						: {}),
 					html: await localRead(metadata.live.html),
@@ -522,8 +540,8 @@ ${codeLiveTabs ? '</tabbed-interface>' : ''}</div></section>`;
 <html lang="${escapeHTML(example.lang)}" dir="${escapeHTML(example.dir)}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHTML(example.frame.title)}</title>
-<style>${commonStyles}\n${example.styles}</style></head>
-<body><main>${example.html}</main>
+${example.head ? `${example.head}\n` : ''}<style>${commonStyles}\n${example.styles}</style></head>
+<body data-demo-page="embedded"><main>${example.html}</main>
 ${example.registration}
 ${behaviorImport ? `<script type="module">import { ${example.live.behavior.export} } from ${JSON.stringify(behaviorImport)};\n${example.live.behavior.export}(document.body);</script>` : ''}
 </body></html>`,

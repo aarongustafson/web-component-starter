@@ -121,6 +121,10 @@ test.beforeAll(async () => {
 		join(documentRoot, 'examples/attribute/example.html'),
 		`<${tag}><p>مثال</p></${tag}>`,
 	);
+	await writeFile(
+		join(documentRoot, 'README.md'),
+		`# Example reference\n\n| Setting | Meaning |\n| --- | --- |\n| ${'WideTableValue'.repeat(12)} | A deliberately wide table cell. |\n\n## Another table\n\n| Setting | Meaning |\n| --- | --- |\n| Short | Another setting. |\n`,
+	);
 	await buildExamples({ cwd: documentRoot });
 	await buildPages({ cwd: documentRoot });
 	behaviorRoot = await mkdtemp(join(tmpdir(), 'starter-behavior-demo-'));
@@ -175,6 +179,43 @@ async function serveBehaviorFixture(page) {
 		},
 	);
 }
+
+test('landing tables scroll by keyboard without overflowing a 320px page', async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 320, height: 800 });
+	await serveBehaviorFixture(page);
+	await page.goto('http://code-demo.test/behavior-fixture/index.html');
+	const table = page.locator('table').first();
+	await expect(table).toBeVisible();
+	const scroller = page.getByRole('region', { name: 'Scrollable table 1' });
+	await expect(scroller).toBeVisible();
+	await expect(scroller.getByRole('table')).toHaveCount(1);
+	const dimensions = await scroller.evaluate((element) => ({
+		tableOverflows: element.scrollWidth > element.clientWidth,
+		pageOverflows: document.documentElement.scrollWidth > innerWidth,
+		overflowX: getComputedStyle(element).overflowX,
+	}));
+	expect(dimensions.tableOverflows).toBe(true);
+	expect(dimensions.overflowX).toBe('auto');
+	expect(dimensions.pageOverflows).toBe(false);
+	await page.keyboard.press('Tab');
+	await expect(scroller).toBeFocused();
+	const outline = await scroller.evaluate((element) => {
+		const style = getComputedStyle(element);
+		return { style: style.outlineStyle, width: style.outlineWidth };
+	});
+	expect(outline.style).toBe('solid');
+	expect(parseFloat(outline.width)).toBeGreaterThanOrEqual(2);
+	await page.keyboard.press('ArrowRight', { delay: 100 });
+	await expect
+		.poll(() => scroller.evaluate((element) => element.scrollLeft))
+		.toBeGreaterThan(0);
+	await page.keyboard.press('Tab');
+	await expect(
+		page.getByRole('region', { name: 'Scrollable table 2' }),
+	).toBeFocused();
+});
 
 test('mounts only an example’s own live root, not a legacy group alias', async ({
 	page,
@@ -408,6 +449,9 @@ for (const javaScriptEnabled of [true, false]) {
 			await expect(
 				page.frameLocator('#basic-example iframe').locator('html'),
 			).toHaveAttribute('lang', 'en');
+			await expect(
+				page.frameLocator('#basic-example iframe').locator('body'),
+			).toHaveAttribute('data-demo-page', 'embedded');
 			const image = page
 				.frameLocator('#basic-example iframe')
 				.getByRole('img', { name: 'Synthetic square' });

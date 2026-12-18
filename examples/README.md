@@ -113,6 +113,10 @@ the same file can be deduplicated. It never deploys the checkout or `node_module
 Update Pages workflow path triggers when adding runtime dependencies.
 Staged README links stay local only when their targets are included in the site;
 editing guides and other source documents link to the declared repository.
+Wide README tables sit in named, keyboard-focusable scroll regions on narrow
+screens rather than widening the landing page. Tab to a region, then use the
+arrow keys to scroll; its visible focus outline identifies the active region.
+The table keeps its native semantics, and scrolling works without JavaScript.
 
 The version lifecycle rebuilds and stages every compiler output, including child
 documents and assets, along with the updated authored CDN registration. The pin
@@ -148,7 +152,8 @@ Set `live.context` to `"document"` when an example needs independent
 document-level configuration, navigation, or scrolling. Supply `live.registration`
 and `frame.title`, `frame.openLabel`, and a positive integer `frame.height`.
 The generated child has its own language, direction, registration, styles, and
-behavior. Parent pages use a permanent iframe with a stable URL and a standalone
+behavior, with `data-demo-page="embedded"` on its body so authored embedded
+styles apply. Parent pages use a permanent iframe with a stable URL and a standalone
 link; they do not mount child styles or behavior in the parent.
 
 Children default to `examples/documents/<id>.html`. To retain an existing public
@@ -156,6 +161,15 @@ URL, set `live.output` to a named HTML file under `demo/` or `examples/documents
 such as `"demo/no-script.html"`. Outputs cannot replace another page or document.
 For a script-free native fallback, point `live.registration` at an empty authored
 file and omit behavior; the compiler adds no registration script.
+
+For work that must happen before styles load, set optional `live.head` to an
+authored HTML file beside the example metadata. The compiler reads and confines
+this path like `live.registration`, rejects missing or invalid sources before
+writing outputs, and emits its content in the child’s head before the generated
+styles. A classic script here can restore a saved theme before its first styled
+paint. Registration still runs after the child’s main content, followed by
+behavior mounting. Omit `live.head` to retain the existing document output;
+inline examples cannot declare it.
 
 Author document HTML, embedded CSS, and registration URLs for the generated
 child's output location, not for the metadata file or parent
@@ -194,6 +208,10 @@ Document examples add `documentPath`, also relative to the generated `demo/`
 base, and compiled `registration`. Serve that child with its expected directory
 layout. Never substitute its fragment into the parent or use `srcdoc`.
 Preserve iframe identity across presentation changes.
+An authored `live.head` also adds compiled `head` content to the catalog for
+inspection. Like displayed source, it is data, not text for adapters to evaluate
+or inject into the parent. Document contexts remain excluded from inline
+Storybook use until an adapter supports isolated documents.
 
 Adapters must explicitly enroll components with catalog, demo-base, runtime,
 registration, and Custom Elements Manifest locations. Do not assume every
