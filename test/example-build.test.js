@@ -332,6 +332,7 @@ it('preserves a script-free document at its existing public demo URL', async () 
 	const outputs = await buildExamples({ cwd: root });
 	expect(outputs.get('demo/index.html')).toContain('src="no-script.html"');
 	const child = outputs.get('demo/no-script.html');
+	expect(child).toContain('<body data-demo-page="embedded">');
 	const template = document.createElement('template');
 	template.innerHTML = child;
 	expect(template.content.querySelectorAll('script')).toHaveLength(0);

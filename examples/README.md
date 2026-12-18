@@ -113,6 +113,8 @@ the same file can be deduplicated. It never deploys the checkout or `node_module
 Update Pages workflow path triggers when adding runtime dependencies.
 Staged README links stay local only when their targets are included in the site;
 editing guides and other source documents link to the declared repository.
+Wide README tables scroll within the table on narrow screens rather than
+widening the landing page.
 
 The version lifecycle rebuilds and stages every compiler output, including child
 documents and assets, along with the updated authored CDN registration. The pin
@@ -148,7 +150,8 @@ Set `live.context` to `"document"` when an example needs independent
 document-level configuration, navigation, or scrolling. Supply `live.registration`
 and `frame.title`, `frame.openLabel`, and a positive integer `frame.height`.
 The generated child has its own language, direction, registration, styles, and
-behavior. Parent pages use a permanent iframe with a stable URL and a standalone
+behavior, with `data-demo-page="embedded"` on its body so authored embedded
+styles apply. Parent pages use a permanent iframe with a stable URL and a standalone
 link; they do not mount child styles or behavior in the parent.
 
 Children default to `examples/documents/<id>.html`. To retain an existing public

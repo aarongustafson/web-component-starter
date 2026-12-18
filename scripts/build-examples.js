@@ -541,7 +541,7 @@ ${codeLiveTabs ? '</tabbed-interface>' : ''}</div></section>`;
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHTML(example.frame.title)}</title>
 ${example.head ? `${example.head}\n` : ''}<style>${commonStyles}\n${example.styles}</style></head>
-<body><main>${example.html}</main>
+<body data-demo-page="embedded"><main>${example.html}</main>
 ${example.registration}
 ${behaviorImport ? `<script type="module">import { ${example.live.behavior.export} } from ${JSON.stringify(behaviorImport)};\n${example.live.behavior.export}(document.body);</script>` : ''}
 </body></html>`,
