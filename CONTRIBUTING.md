@@ -170,3 +170,6 @@ the focused regression.
 ## License
 
 By contributing, you agree that your contributions will be licensed under the MIT License.
+
+Non-PR CI runs use a unique group for each run. GitHub can replace pending runs
+in a shared group even when cancellation of running jobs is disabled.
