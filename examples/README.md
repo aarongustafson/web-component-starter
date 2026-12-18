@@ -113,8 +113,10 @@ the same file can be deduplicated. It never deploys the checkout or `node_module
 Update Pages workflow path triggers when adding runtime dependencies.
 Staged README links stay local only when their targets are included in the site;
 editing guides and other source documents link to the declared repository.
-Wide README tables scroll within the table on narrow screens rather than
-widening the landing page.
+Wide README tables sit in named, keyboard-focusable scroll regions on narrow
+screens rather than widening the landing page. Tab to a region, then use the
+arrow keys to scroll; its visible focus outline identifies the active region.
+The table keeps its native semantics, and scrolling works without JavaScript.
 
 The version lifecycle rebuilds and stages every compiler output, including child
 documents and assets, along with the updated authored CDN registration. The pin
