@@ -344,6 +344,75 @@ it('preserves a script-free document at its existing public demo URL', async () 
 	);
 });
 
+it('runs authored document head content before styles and leaves registration after markup', async () => {
+	const root = await documentFixture('demo/early.html');
+	const path = join(root, 'examples/basic/example.json');
+	const metadata = JSON.parse(await readFile(path, 'utf8'));
+	metadata.live.head = 'head.html';
+	await writeFile(path, JSON.stringify(metadata));
+	await writeFile(
+		join(root, 'examples/basic/head.html'),
+		'<script>document.documentElement.dataset.theme = localStorage.getItem("saved-theme") || "system";</script>',
+	);
+	await writeFile(
+		join(root, 'examples/basic/empty-registration.html'),
+		'<script type="module" src="../define.js"></script>',
+	);
+	const outputs = await buildExamples({ cwd: root, write: false });
+	const child = outputs.get('demo/early.html');
+	expect(child.indexOf('localStorage.getItem')).toBeGreaterThan(-1);
+	expect(child.indexOf('localStorage.getItem')).toBeLessThan(
+		child.indexOf('<style>'),
+	);
+	expect(child.indexOf('src="../define.js"')).toBeGreaterThan(
+		child.indexOf('</main>'),
+	);
+	const catalog = JSON.parse(outputs.get('examples/catalog.json'));
+	expect(catalog.examples[0].head).toContain('localStorage.getItem');
+});
+
+it('keeps legacy document output byte-identical when no head content is supplied', async () => {
+	const root = await documentFixture('demo/early.html');
+	const baseline = await buildExamples({ cwd: root, write: false });
+	const path = join(root, 'examples/basic/example.json');
+	const metadata = JSON.parse(await readFile(path, 'utf8'));
+	metadata.live.head = 'head.html';
+	await writeFile(path, JSON.stringify(metadata));
+	await writeFile(join(root, 'examples/basic/head.html'), '');
+	const outputs = await buildExamples({ cwd: root, write: false });
+	expect(outputs.get('demo/early.html')).toBe(
+		baseline.get('demo/early.html'),
+	);
+	expect(
+		JSON.parse(baseline.get('examples/catalog.json')).examples[0],
+	).not.toHaveProperty('head');
+});
+
+it.each(['', null, 42, 'missing.html', '../../../outside.html'])(
+	'rejects invalid, missing, or escaping document head source %s before writing',
+	async (head) => {
+		const root = await documentFixture('demo/early.html');
+		const original = await readFile(join(root, 'demo/index.html'), 'utf8');
+		const path = join(root, 'examples/basic/example.json');
+		const metadata = JSON.parse(await readFile(path, 'utf8'));
+		metadata.live.head = head;
+		await writeFile(path, JSON.stringify(metadata));
+		await expect(buildExamples({ cwd: root })).rejects.toThrow();
+		expect(await readFile(join(root, 'demo/index.html'), 'utf8')).toBe(
+			original,
+		);
+	},
+);
+
+it('rejects document head declarations on inline examples', async () => {
+	const root = await fixture();
+	const path = join(root, 'examples/basic/example.json');
+	const metadata = JSON.parse(await readFile(path, 'utf8'));
+	metadata.live.head = 'head.html';
+	await writeFile(path, JSON.stringify(metadata));
+	await expect(buildExamples({ cwd: root })).rejects.toThrow(/head/i);
+});
+
 it.each(['../outside.html', 'demo/../outside.html', 'demo/index.html'])(
 	'rejects unsafe or conflicting document output %s before writing',
 	async (output) => {

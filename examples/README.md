@@ -157,6 +157,15 @@ such as `"demo/no-script.html"`. Outputs cannot replace another page or document
 For a script-free native fallback, point `live.registration` at an empty authored
 file and omit behavior; the compiler adds no registration script.
 
+For work that must happen before styles load, set optional `live.head` to an
+authored HTML file beside the example metadata. The compiler reads and confines
+this path like `live.registration`, rejects missing or invalid sources before
+writing outputs, and emits its content in the child’s head before the generated
+styles. A classic script here can restore a saved theme before its first styled
+paint. Registration still runs after the child’s main content, followed by
+behavior mounting. Omit `live.head` to retain the existing document output;
+inline examples cannot declare it.
+
 Author document HTML, embedded CSS, and registration URLs for the generated
 child's output location, not for the metadata file or parent
 demo page. For example, an image emitted at `examples/assets/detail.png` uses
@@ -194,6 +203,10 @@ Document examples add `documentPath`, also relative to the generated `demo/`
 base, and compiled `registration`. Serve that child with its expected directory
 layout. Never substitute its fragment into the parent or use `srcdoc`.
 Preserve iframe identity across presentation changes.
+An authored `live.head` also adds compiled `head` content to the catalog for
+inspection. Like displayed source, it is data, not text for adapters to evaluate
+or inject into the parent. Document contexts remain excluded from inline
+Storybook use until an adapter supports isolated documents.
 
 Adapters must explicitly enroll components with catalog, demo-base, runtime,
 registration, and Custom Elements Manifest locations. Do not assume every
