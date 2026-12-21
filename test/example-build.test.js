@@ -66,6 +66,21 @@ async function documentFixture(output) {
 	return root;
 }
 
+it('keeps the staged README readable with native light, dark, and forced-color pairs', async () => {
+	const root = await fixture();
+	await buildExamples({ cwd: root });
+	const output = await buildPages({ cwd: root });
+	const html = await readFile(join(output, 'index.html'), 'utf8');
+	expect(html).toContain('color-scheme:light dark');
+	expect(html).toContain('color:CanvasText;background:Canvas');
+	expect(html).toContain('color:LinkText');
+	expect(html).toContain('color:VisitedText');
+	expect(html).toContain('pre code{background:none;color:inherit');
+	expect(html).not.toContain('#f4f4f4');
+	expect(html).toContain('<pre tabindex="0">');
+	expect(html).not.toContain('<pre>');
+});
+
 it('preserves grouped examples in the top-level styled walkthrough order', async () => {
 	const root = await fixture();
 	const path = join(root, 'examples/index.json');

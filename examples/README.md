@@ -117,6 +117,8 @@ Wide README tables sit in named, keyboard-focusable scroll regions on narrow
 screens rather than widening the landing page. Tab to a region, then use the
 arrow keys to scroll; its visible focus outline identifies the active region.
 The table keeps its native semantics, and scrolling works without JavaScript.
+The README uses native system colors in light and dark modes. Code blocks are
+keyboard-focusable so their overflow can be scrolled without a pointer.
 
 The version lifecycle rebuilds and stages every compiler output, including child
 documents and assets, along with the updated authored CDN registration. The pin

@@ -106,9 +106,8 @@ export async function buildPages({ cwd = root } = {}) {
 	renderer.table = function (token) {
 		return `<div class="table-scroll" role="region" aria-label="Scrollable table ${++tableNumber}" tabindex="0">${renderTable.call(this, token)}</div>\n`;
 	};
-	const readme = await marked.parse(
-		contents.get('README.md').toString('utf8'),
-		{
+	const readme = (
+		await marked.parse(contents.get('README.md').toString('utf8'), {
 			renderer,
 			walkTokens(token) {
 				if (
@@ -130,11 +129,11 @@ export async function buildPages({ cwd = root } = {}) {
 					).href;
 				}
 			},
-		},
-	);
+		})
+	).replaceAll('<pre>', '<pre tabindex="0">');
 	contents.set(
 		'index.html',
-		`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>${title}</title><style>body{max-width:800px;margin:2rem auto;padding:0 1rem;font-family:system-ui,-apple-system,sans-serif;line-height:1.6}code{background:#f4f4f4;padding:2px 6px;border-radius:3px}pre{background:#f4f4f4;padding:1rem;border-radius:5px;overflow-x:auto}pre code{background:none;padding:0}.table-scroll{overflow-x:auto}.table-scroll:focus-visible{outline:2px solid currentColor;outline-offset:2px}</style></head><body>${readme}</body></html>\n`,
+		`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>${title}</title><style>:root{color-scheme:light dark}body{color:CanvasText;background:Canvas;max-width:800px;margin:2rem auto;padding:0 1rem;font-family:system-ui,-apple-system,sans-serif;line-height:1.6}code{background:Canvas;color:CanvasText;padding:2px 6px;border-radius:3px}a,a:active{color:LinkText}a:visited{color:VisitedText}pre{background:Canvas;color:CanvasText;padding:1rem;border-radius:5px;overflow-x:auto}pre code{background:none;color:inherit;padding:0}.table-scroll{overflow-x:auto}.table-scroll:focus-visible{outline:2px solid currentColor;outline-offset:2px}</style></head><body>${readme}</body></html>\n`,
 	);
 	assertFileDestinations(contents.keys());
 	const output = resolve(cwd, '_site');
