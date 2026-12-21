@@ -23,6 +23,42 @@ afterEach(async () => {
 		await rm(root, { recursive: true, force: true });
 });
 
+it('confines optional per-page head inputs and emits them before styles without leaking to siblings', async () => {
+	const root = await fixture();
+	const indexPath = join(root, 'examples/index.json');
+	const index = JSON.parse(await readFile(indexPath, 'utf8'));
+	index.pages[1].head = 'esm/head.html';
+	await writeFile(indexPath, JSON.stringify(index));
+	await writeFile(
+		join(root, 'examples/esm/head.html'),
+		'<script>globalThis.styleResults = new WeakMap();</script>',
+	);
+	const shell = await readFile(join(root, 'examples/page.html'), 'utf8');
+	await writeFile(
+		join(root, 'examples/page.html'),
+		shell.replace('<head>', '<head>{{head}}'),
+	);
+	const outputs = await buildExamples({ cwd: root, write: false });
+	const html = outputs.get('demo/esm.html');
+	expect(html.match(/globalThis\.styleResults/g)).toHaveLength(1);
+	expect(html.indexOf('globalThis.styleResults')).toBeLessThan(
+		html.indexOf('rel="stylesheet"'),
+	);
+	expect(outputs.get('demo/index.html')).not.toContain(
+		'globalThis.styleResults',
+	);
+	index.pages[1].head = 'esm/missing.html';
+	await writeFile(indexPath, JSON.stringify(index));
+	await expect(buildExamples({ cwd: root, write: false })).rejects.toThrow(
+		/ENOENT/,
+	);
+	index.pages[1].head = '../../outside.html';
+	await writeFile(indexPath, JSON.stringify(index));
+	await expect(buildExamples({ cwd: root, write: false })).rejects.toThrow(
+		/escapes/,
+	);
+});
+
 async function fixture() {
 	const root = await mkdtemp(join(tmpdir(), 'starter-examples-'));
 	temporary.push(root);

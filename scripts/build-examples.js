@@ -476,6 +476,7 @@ ${codeLiveTabs ? '</tabbed-interface>' : ''}</div></section>`;
 		const values = {
 			title: escapeHTML(page.title),
 			eyebrow: escapeHTML(page.eyebrow),
+			head: page.head ? await read(page.head) : '',
 			tabsControls:
 				codeLiveTabs && shell.includes('{{tabsControls}}')
 					? (await read('tabs-controls.html')).trim()
