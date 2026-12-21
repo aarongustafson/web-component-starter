@@ -31,6 +31,12 @@ Page outputs use `demo/<name>.html`, with lowercase letters, digits, and hyphens
 Pages staging includes the pages declared in `index.json`; it does not require
 all three starter page names or copy undeclared pages from an older build.
 Additional pages use their authored title as the navigation label.
+For setup that must precede styles or registration, a page may name a `head`
+HTML file relative to `examples/`. Add `{{head}}` before stylesheet links in
+its authored shell. The compiler confines and tracks that input like other
+source files; pages without it emit nothing. Use this for early stylesheet
+load tracking or document-wide configuration, not example behavior. Keep examples
+that require document-wide configuration excluded from inline Storybook use.
 
 ```json
 {
