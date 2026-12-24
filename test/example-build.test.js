@@ -23,6 +23,62 @@ afterEach(async () => {
 		await rm(root, { recursive: true, force: true });
 });
 
+it('preserves a localized page shell and language scopes without changing sibling pages', async () => {
+	const root = await fixture();
+	const path = join(root, 'examples/index.json');
+	const index = JSON.parse(await readFile(path, 'utf8'));
+	index.pages[1].shell = 'esm/page-fr.html';
+	await writeFile(path, JSON.stringify(index));
+	await writeFile(
+		join(root, 'examples/esm/page-fr.html'),
+		'<!doctype html><html lang="fr"><head><title>{{title}}</title></head><body><a href="#main">Aller aux exemples</a><main id="main">{{content}}</main>{{registration}}</body></html>',
+	);
+	const examplePath = join(root, 'examples/esm/example.json');
+	const example = JSON.parse(await readFile(examplePath, 'utf8'));
+	example.lang = 'en';
+	await writeFile(examplePath, JSON.stringify(example));
+	const outputs = await buildExamples({ cwd: root, write: false });
+	const page = new DOMParser().parseFromString(
+		outputs.get('demo/esm.html'),
+		'text/html',
+	);
+	expect(page.documentElement.lang).toBe('fr');
+	expect(page.querySelector('a').textContent).toBe('Aller aux exemples');
+	expect(page.querySelector('.demo').lang).toBe('en');
+	expect(page.querySelector('pre').lang).toBe('en');
+	expect(outputs.get('demo/index.html')).toContain('<html lang="en">');
+	expect(outputs.get('demo/index.html')).not.toContain('Aller aux exemples');
+});
+
+it.each(['', null, 42, 'missing.html', '../../outside.html'])(
+	'rejects invalid, missing, or escaping per-page shell %s before writing',
+	async (shell) => {
+		const root = await fixture();
+		const path = join(root, 'examples/index.json');
+		const index = JSON.parse(await readFile(path, 'utf8'));
+		index.pages[1].shell = shell;
+		await writeFile(path, JSON.stringify(index));
+		await writeFile(join(root, 'demo/index.html'), 'Retained output');
+		await expect(buildExamples({ cwd: root })).rejects.toThrow();
+		expect(await readFile(join(root, 'demo/index.html'), 'utf8')).toBe(
+			'Retained output',
+		);
+	},
+);
+
+it('rejects symlinked per-page shells before writing output', async () => {
+	const root = await fixture();
+	const path = join(root, 'examples/index.json');
+	const index = JSON.parse(await readFile(path, 'utf8'));
+	index.pages[1].shell = 'esm/symlink.html';
+	await writeFile(path, JSON.stringify(index));
+	await symlink(
+		join(root, 'examples/page.html'),
+		join(root, 'examples/esm/symlink.html'),
+	);
+	await expect(buildExamples({ cwd: root })).rejects.toThrow(/ordinary/);
+});
+
 it('confines optional per-page head inputs and emits them before styles without leaking to siblings', async () => {
 	const root = await fixture();
 	const indexPath = join(root, 'examples/index.json');

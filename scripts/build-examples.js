@@ -391,29 +391,38 @@ export async function buildExamples({
 	const pretty = (contents, parser) =>
 		format(contents, { ...options, parser });
 	const outputs = new Map();
-	const shell = await read('page.html');
-	const htmlRoot =
-		/<html\b(?:[^>"']|"[^"]*"|'[^']*')*>/i.exec(shell)?.[0] ?? '';
-	const rootAttribute = (name, fallback = '') => {
-		const match = new RegExp(
-			`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`,
-			'i',
-		).exec(htmlRoot);
-		return (
-			match?.[1] ??
-			match?.[2] ??
-			match?.[3] ??
-			fallback
-		).toLowerCase();
-	};
-	const pageLang = rootAttribute('lang');
-	const pageDir = rootAttribute('dir', 'ltr');
+	const defaultShell = await read('page.html');
 	const navigationLabels = {
 		'demo/index.html': 'All examples',
 		'demo/esm.html': 'esm.sh example',
 		'demo/unpkg.html': 'unpkg example',
 	};
 	for (const page of index.pages) {
+		if (
+			page.shell !== undefined &&
+			(typeof page.shell !== 'string' || !page.shell.trim())
+		)
+			throw new Error(
+				'Page shell must be a nonempty authored file path.',
+			);
+		const shell =
+			page.shell === undefined ? defaultShell : await read(page.shell);
+		const htmlRoot =
+			/<html\b(?:[^>"']|"[^"]*"|'[^']*')*>/i.exec(shell)?.[0] ?? '';
+		const rootAttribute = (name, fallback = '') => {
+			const match = new RegExp(
+				`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`,
+				'i',
+			).exec(htmlRoot);
+			return (
+				match?.[1] ??
+				match?.[2] ??
+				match?.[3] ??
+				fallback
+			).toLowerCase();
+		};
+		const pageLang = rootAttribute('lang');
+		const pageDir = rootAttribute('dir', 'ltr');
 		if (!isDemoPagePath(page.output))
 			throw new Error(`Unsupported demo output: ${page.output}`);
 		if (outputs.has(page.output))

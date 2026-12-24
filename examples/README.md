@@ -38,6 +38,15 @@ source files; pages without it emit nothing. Use this for early stylesheet
 load tracking or document-wide configuration, not example behavior. Keep examples
 that require document-wide configuration excluded from inline Storybook use.
 
+A page may set `shell` to an HTML file relative to `examples/` instead of the
+default `page.html`. Use this to retain a translated page’s document language,
+navigation, status messages, and authored tabs controls. The same placeholders
+are available, and code/live language and direction are compared with the
+selected shell’s root. Keep localized controls directly in that shell when they
+differ from `tabs-controls.html`. Shell inputs must be ordinary confined files;
+invalid, missing, escaping, or symlinked paths stop the build before output changes.
+Pages without `shell` keep their existing output.
+
 ```json
 {
   "id": "basic-example",
