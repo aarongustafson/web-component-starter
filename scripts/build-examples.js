@@ -440,6 +440,11 @@ export async function buildExamples({
 				example.lang.toLowerCase() === pageLang
 					? ''
 					: ` lang="${escapeHTML(example.lang)}"`;
+			const codeLang =
+				example.lang.toLowerCase() === 'en'
+					? ''
+					: ` lang="${escapeHTML(example.lang)}"`;
+			const controlLang = pageLang === 'en' ? '' : ' lang="en"';
 			const dir =
 				example.dir.toLowerCase() === pageDir
 					? ''
@@ -466,8 +471,8 @@ export async function buildExamples({
 <h${level}>${escapeHTML(example.title)}</h${level}>
 ${example.description}
 <div class="code-demo-pair">${codeLiveTabs ? `<tabbed-interface data-demo-tabs presentation="linear">\n<h${level + 1} data-demo-tab="code" hidden>Code</h${level + 1}>` : ''}
-<micro-lighter class="code-panel" language="html" controls="copy" data-label="HTML">
-<pre tabindex="0" aria-label="${escapeHTML(example.labels.code)}"${lang} data-language="html"><code>${code}</code></pre>
+<micro-lighter class="code-panel" language="html" controls="copy" data-label="HTML"${controlLang}>
+<pre tabindex="0" aria-label="${escapeHTML(example.labels.code)}"${codeLang} data-language="html"><code>${code}</code></pre>
 </micro-lighter>
 ${codeLiveTabs ? `<h${level + 1} data-demo-tab="live" hidden>Live example</h${level + 1}>` : ''}
 <div class="demo" data-demo-label="${escapeHTML(example.labels.live)}"${lang}${dir}>${live}</div>
