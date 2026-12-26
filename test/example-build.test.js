@@ -25,6 +25,7 @@ afterEach(async () => {
 
 it('preserves a localized page shell and language scopes without changing sibling pages', async () => {
 	const root = await fixture();
+	const baseline = await buildExamples({ cwd: root, write: false });
 	const path = join(root, 'examples/index.json');
 	const index = JSON.parse(await readFile(path, 'utf8'));
 	index.pages[1].shell = 'esm/page-fr.html';
@@ -35,7 +36,7 @@ it('preserves a localized page shell and language scopes without changing siblin
 	);
 	const examplePath = join(root, 'examples/esm/example.json');
 	const example = JSON.parse(await readFile(examplePath, 'utf8'));
-	example.lang = 'en';
+	example.lang = 'fr';
 	await writeFile(examplePath, JSON.stringify(example));
 	const outputs = await buildExamples({ cwd: root, write: false });
 	const page = new DOMParser().parseFromString(
@@ -44,8 +45,12 @@ it('preserves a localized page shell and language scopes without changing siblin
 	);
 	expect(page.documentElement.lang).toBe('fr');
 	expect(page.querySelector('a').textContent).toBe('Aller aux exemples');
-	expect(page.querySelector('.demo').lang).toBe('en');
-	expect(page.querySelector('pre').lang).toBe('en');
+	expect(page.querySelector('.demo').lang).toBe('');
+	expect(page.querySelector('micro-lighter').lang).toBe('en');
+	expect(page.querySelector('pre').lang).toBe('fr');
+	expect(outputs.get('demo/index.html')).toBe(
+		baseline.get('demo/index.html'),
+	);
 	expect(outputs.get('demo/index.html')).toContain('<html lang="en">');
 	expect(outputs.get('demo/index.html')).not.toContain('Aller aux exemples');
 });
@@ -238,6 +243,8 @@ it.each([
 		lang: 'en',
 		dir: 'ltr',
 		outputLang: null,
+		codeLang: null,
+		controlLang: null,
 		outputDir: null,
 	},
 	{
@@ -245,6 +252,8 @@ it.each([
 		lang: 'es',
 		dir: 'ltr',
 		outputLang: 'es',
+		codeLang: 'es',
+		controlLang: null,
 		outputDir: null,
 	},
 	{
@@ -252,6 +261,8 @@ it.each([
 		lang: 'ar',
 		dir: 'rtl',
 		outputLang: 'ar',
+		codeLang: 'ar',
+		controlLang: null,
 		outputDir: 'rtl',
 	},
 	{
@@ -259,6 +270,8 @@ it.each([
 		lang: 'en',
 		dir: 'ltr',
 		outputLang: 'en',
+		codeLang: null,
+		controlLang: 'en',
 		outputDir: 'ltr',
 	},
 	{
@@ -266,11 +279,21 @@ it.each([
 		lang: 'ar',
 		dir: 'rtl',
 		outputLang: null,
+		codeLang: 'ar',
+		controlLang: 'en',
 		outputDir: null,
 	},
 ])(
-	'emits only language/direction overrides for $lang/$dir under $root',
-	async ({ root: htmlRoot, lang, dir, outputLang, outputDir }) => {
+	'separates English controls from $lang/$dir code and live scopes under $root',
+	async ({
+		root: htmlRoot,
+		lang,
+		dir,
+		outputLang,
+		outputDir,
+		codeLang,
+		controlLang,
+	}) => {
 		const root = await fixture();
 		const shellPath = join(root, 'examples/page.html');
 		await writeFile(
@@ -290,8 +313,11 @@ it.each([
 		template.innerHTML = outputs.get('demo/index.html');
 		const example = template.content.querySelector('#basic-example');
 		expect(example.querySelector('pre').getAttribute('lang')).toBe(
-			outputLang,
+			codeLang,
 		);
+		expect(
+			example.querySelector('micro-lighter').getAttribute('lang'),
+		).toBe(controlLang);
 		expect(example.querySelector('pre').getAttribute('data-language')).toBe(
 			'html',
 		);

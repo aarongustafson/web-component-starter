@@ -71,13 +71,14 @@ component tags and selected emphasis, escapes displayed code, converts
 indentation tabs to two spaces, and removes common indentation. It does not
 rewrite authored files or live markup.
 
-Set each example's `lang` and `dir` in its metadata. The generated code and live
-containers inherit the page's language; the live container also inherits its
-direction. The compiler adds attributes only when those values differ from the
-root in `page.html` (whose default direction is `ltr`). Translated examples keep
-their language on the code and live containers, outside the displayed snippet
-and surrounding explanations. Independent child documents declare their own
-language and direction.
+Set each example's `lang` and `dir` in its metadata. The live container inherits
+the selected page shell’s language and direction; the compiler adds overrides
+when the example differs. MicroLighter’s Copy control remains English, so its
+host gets `lang="en"` on non-English pages. A non-English code container gets its
+own `lang`, even when it matches the page, so it doesn’t inherit the control’s
+English scope. Keep syntax metadata in `data-language="html"`. These language
+attributes stay outside the displayed snippet and surrounding explanations.
+Independent child documents declare their own language and direction.
 
 Put example-local styles in files listed by `live.styles`. Shared example
 styles come from the index's `styles` array. Keep selectors scoped to their
