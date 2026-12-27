@@ -189,6 +189,13 @@ paint. Registration still runs after the child’s main content, followed by
 behavior mounting. Omit `live.head` to retain the existing document output;
 inline examples cannot declare it.
 
+Keep the document’s main content in `live.html`. Put a page footer in a separate
+authored HTML file and reference it with optional `live.footer`. The compiler
+emits that content after `main`, preserving the footer’s native `contentinfo`
+landmark. The footer path follows the same confinement rules as registration
+and head inputs; inline examples cannot declare it. Omitting it preserves the
+existing document output.
+
 Author document HTML, embedded CSS, and registration URLs for the generated
 child's output location, not for the metadata file or parent
 demo page. For example, an image emitted at `examples/assets/detail.png` uses
