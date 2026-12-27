@@ -129,6 +129,8 @@ the same file can be deduplicated. It never deploys the checkout or `node_module
 Update Pages workflow path triggers when adding runtime dependencies.
 Staged README links stay local only when their targets are included in the site;
 editing guides and other source documents link to the declared repository.
+Fragment-only README links also point to the rendered GitHub README, whose
+heading IDs provide their destinations.
 Wide README tables sit in named, keyboard-focusable scroll regions on narrow
 screens rather than widening the landing page. Tab to a region, then use the
 arrow keys to scroll; its visible focus outline identifies the active region.
@@ -188,6 +190,13 @@ styles. A classic script here can restore a saved theme before its first styled
 paint. Registration still runs after the child’s main content, followed by
 behavior mounting. Omit `live.head` to retain the existing document output;
 inline examples cannot declare it.
+
+Keep the document’s main content in `live.html`. Put a page footer in a separate
+authored HTML file and reference it with optional `live.footer`. The compiler
+emits that content after `main`, preserving the footer’s native `contentinfo`
+landmark. The footer path follows the same confinement rules as registration
+and head inputs; inline examples cannot declare it. Omitting it preserves the
+existing document output.
 
 Author document HTML, embedded CSS, and registration URLs for the generated
 child's output location, not for the metadata file or parent

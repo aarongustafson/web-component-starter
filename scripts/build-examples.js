@@ -314,6 +314,15 @@ export async function buildExamples({
 				) {
 					throw new Error(`Invalid behavior export in ${file}.`);
 				}
+				if (
+					metadata.live.footer !== undefined &&
+					(!documentContext ||
+						typeof metadata.live.footer !== 'string' ||
+						!metadata.live.footer.trim())
+				)
+					throw new Error(
+						`Document footer content requires a nonempty live.footer path and document context: ${file}`,
+					);
 				const localRead = (name) =>
 					read(
 						packageRelativePath(
@@ -361,6 +370,13 @@ export async function buildExamples({
 												await localRead(
 													metadata.live.head,
 												),
+											),
+										}
+									: {}),
+								...(metadata.live.footer !== undefined
+									? {
+											footer: await localRead(
+												metadata.live.footer,
 											),
 										}
 									: {}),
@@ -556,7 +572,7 @@ ${codeLiveTabs ? '</tabbed-interface>' : ''}</div></section>`;
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHTML(example.frame.title)}</title>
 ${example.head ? `${example.head}\n` : ''}<style>${commonStyles}\n${example.styles}</style></head>
-<body data-demo-page="embedded"><main>${example.html}</main>
+<body data-demo-page="embedded"><main>${example.html}</main>${example.footer ? `\n${example.footer}` : ''}
 ${example.registration}
 ${behaviorImport ? `<script type="module">import { ${example.live.behavior.export} } from ${JSON.stringify(behaviorImport)};\n${example.live.behavior.export}(document.body);</script>` : ''}
 </body></html>`,

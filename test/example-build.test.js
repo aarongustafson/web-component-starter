@@ -478,6 +478,48 @@ it('preserves a script-free document at its existing public demo URL', async () 
 	);
 });
 
+it('redirects README fragment links to rendered GitHub headings', async () => {
+	const root = await fixture();
+	await writeFile(
+		join(root, 'README.md'),
+		'# Component\n\n[Localization](#localization-i18n)\n[Behavior](#behavior-and-completion)\n\n## Localization (i18n)\n\n## Behavior and completion\n',
+	);
+	await buildExamples({ cwd: root });
+	const output = await buildPages({ cwd: root });
+	const readme = await readFile(join(output, 'index.html'), 'utf8');
+	for (const fragment of ['localization-i18n', 'behavior-and-completion'])
+		expect(readme).toContain(
+			`href="https://github.com/aarongustafson/web-component-starter/blob/main/README.md#${fragment}"`,
+		);
+});
+
+it('keeps an authored document footer outside main and confines its source', async () => {
+	const root = await documentFixture('demo/footer.html');
+	const path = join(root, 'examples/basic/example.json');
+	const metadata = JSON.parse(await readFile(path, 'utf8'));
+	metadata.live.footer = 'footer.html';
+	await writeFile(path, JSON.stringify(metadata));
+	await writeFile(
+		join(root, 'examples/basic/footer.html'),
+		'<footer><a href="./index.html">All examples</a></footer>',
+	);
+	const outputs = await buildExamples({ cwd: root, write: false });
+	const child = outputs.get('demo/footer.html');
+	const parsed = new DOMParser().parseFromString(child, 'text/html');
+	expect(parsed.querySelector('main footer')).toBeNull();
+	expect(parsed.querySelector('body > footer a').textContent).toBe(
+		'All examples',
+	);
+	expect(
+		JSON.parse(outputs.get('examples/catalog.json')).examples[0].footer,
+	).toContain('<footer>');
+	metadata.live.footer = '../footer.html';
+	await writeFile(path, JSON.stringify(metadata));
+	await expect(buildExamples({ cwd: root, write: false })).rejects.toThrow(
+		'escapes',
+	);
+});
+
 it('runs authored document head content before styles and leaves registration after markup', async () => {
 	const root = await documentFixture('demo/early.html');
 	const path = join(root, 'examples/basic/example.json');
