@@ -129,6 +129,8 @@ the same file can be deduplicated. It never deploys the checkout or `node_module
 Update Pages workflow path triggers when adding runtime dependencies.
 Staged README links stay local only when their targets are included in the site;
 editing guides and other source documents link to the declared repository.
+Fragment-only README links also point to the rendered GitHub README, whose
+heading IDs provide their destinations.
 Wide README tables sit in named, keyboard-focusable scroll regions on narrow
 screens rather than widening the landing page. Tab to a region, then use the
 arrow keys to scroll; its visible focus outline identifies the active region.

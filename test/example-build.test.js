@@ -478,6 +478,21 @@ it('preserves a script-free document at its existing public demo URL', async () 
 	);
 });
 
+it('redirects README fragment links to rendered GitHub headings', async () => {
+	const root = await fixture();
+	await writeFile(
+		join(root, 'README.md'),
+		'# Component\n\n[Localization](#localization-i18n)\n[Behavior](#behavior-and-completion)\n\n## Localization (i18n)\n\n## Behavior and completion\n',
+	);
+	await buildExamples({ cwd: root });
+	const output = await buildPages({ cwd: root });
+	const readme = await readFile(join(output, 'index.html'), 'utf8');
+	for (const fragment of ['localization-i18n', 'behavior-and-completion'])
+		expect(readme).toContain(
+			`href="https://github.com/aarongustafson/web-component-starter/blob/main/README.md#${fragment}"`,
+		);
+});
+
 it('keeps an authored document footer outside main and confines its source', async () => {
 	const root = await documentFixture('demo/footer.html');
 	const path = join(root, 'examples/basic/example.json');
