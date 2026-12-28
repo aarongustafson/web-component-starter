@@ -49,9 +49,17 @@ mv test/COMPONENT-NAME.test.js test/your-component-name.test.js
 
 ## 3. Install Dependencies
 
+Use Node.js 26 and npm 12.2.3, the version declared in `package.json`.
+Setup's `npm install` retains the starter's reviewed install-script policy.
+For later clean installs from the lockfile, use:
+
 ```bash
-npm install
+npm ci --strict-allow-scripts --allow-git=none --allow-remote=none
 ```
+
+Review new dependency scripts as described in
+[Contributing](CONTRIBUTING.md#dependency-install-scripts); don't approve all
+scripts to get an install to pass.
 
 ## 4. Implement Your Component
 

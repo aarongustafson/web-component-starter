@@ -83,21 +83,25 @@ Before changing demo files or common demo tests, read [Editing demos](demo/READM
 It distinguishes shared starter-owned files from component-local examples.
 
 1. Clone the repository
-2. Install dependencies: `npm install`
-3. Make your changes
-4. Run tests: `npm test`
-5. Run linter: `npm run lint`
+2. Use the npm version in `package.json` (`npm@12.2.3`) with Node.js 26.
+3. Install dependencies: `npm ci --strict-allow-scripts --allow-git=none --allow-remote=none`
+4. Make your changes
+5. Run tests: `npm test`
+6. Run linter: `npm run lint`
 
 ### Dependency install scripts
 
 CI checks a clean install with npm 12 on Linux and macOS. It rejects
 unreviewed dependency install scripts and disallows Git and remote URL
 dependencies. npm 12 requires Node.js 22.22.2, 24.15.0, or newer compatible
-releases; CI uses Node.js 26.
+releases; CI uses Node.js 26. The `packageManager` field records the tested
+npm version; it doesn't install that version for you. This development
+toolchain doesn't change the component's runtime requirements.
 
-When dependencies change, run `npm approve-scripts --allow-scripts-pending`
-with npm 11.16 or later. Review each script before allowing it with
-`npm approve-scripts <package>` or denying it with `npm deny-scripts <package>`,
+When dependencies change, run `npm install-scripts ls`.
+Review each script before allowing it with
+`npm install-scripts approve <package>` or denying it with
+`npm install-scripts deny <package>`,
 and commit the resulting `allowScripts` policy. Approvals are version-pinned
 by default; denials apply to every version, so revisit them when updating those
 packages. Do not approve all scripts without reviewing them. npm 12 normally

@@ -81,6 +81,11 @@ it('checks a clean npm 12 install with unreviewed scripts rejected', () => {
 	expect(job).toMatch(/os:\s*\[ubuntu-latest, macos-latest\]/);
 	expect(job).toMatch(/node-version:\s*['"]?26/);
 	expect(job).toMatch(/npm install -g npm@12\.\d+\.\d+ --ignore-scripts/);
+	const npmVersion = job.match(
+		/npm install -g npm@(\d+\.\d+\.\d+) --ignore-scripts/,
+	)[1];
+	const { packageManager } = JSON.parse(readFileSync('package.json', 'utf8'));
+	expect(packageManager).toBe(`npm@${npmVersion}`);
 	expect(job).toMatch(/npm ci --strict-allow-scripts/);
 	expect(job).toMatch(/--allow-git=none --allow-remote=none/);
 	expect(job).toMatch(/npm run lint/);
