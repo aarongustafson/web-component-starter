@@ -31,6 +31,21 @@ Page outputs use `demo/<name>.html`, with lowercase letters, digits, and hyphens
 Pages staging includes the pages declared in `index.json`; it does not require
 all three starter page names or copy undeclared pages from an older build.
 Additional pages use their authored title as the navigation label.
+For setup that must precede styles or registration, a page may name a `head`
+HTML file relative to `examples/`. Add `{{head}}` before stylesheet links in
+its authored shell. The compiler confines and tracks that input like other
+source files; pages without it emit nothing. Use this for early stylesheet
+load tracking or document-wide configuration, not example behavior. Keep examples
+that require document-wide configuration excluded from inline Storybook use.
+
+A page may set `shell` to an HTML file relative to `examples/` instead of the
+default `page.html`. Use this to retain a translated page’s document language,
+navigation, status messages, and authored tabs controls. The same placeholders
+are available, and code/live language and direction are compared with the
+selected shell’s root. Keep localized controls directly in that shell when they
+differ from `tabs-controls.html`. Shell inputs must be ordinary confined files;
+invalid, missing, escaping, or symlinked paths stop the build before output changes.
+Pages without `shell` keep their existing output.
 
 ```json
 {
@@ -56,13 +71,14 @@ component tags and selected emphasis, escapes displayed code, converts
 indentation tabs to two spaces, and removes common indentation. It does not
 rewrite authored files or live markup.
 
-Set each example's `lang` and `dir` in its metadata. The generated code and live
-containers inherit the page's language; the live container also inherits its
-direction. The compiler adds attributes only when those values differ from the
-root in `page.html` (whose default direction is `ltr`). Translated examples keep
-their language on the code and live containers, outside the displayed snippet
-and surrounding explanations. Independent child documents declare their own
-language and direction.
+Set each example's `lang` and `dir` in its metadata. The live container inherits
+the selected page shell’s language and direction; the compiler adds overrides
+when the example differs. MicroLighter’s Copy control remains English, so its
+host gets `lang="en"` on non-English pages. A non-English code container gets its
+own `lang`, even when it matches the page, so it doesn’t inherit the control’s
+English scope. Keep syntax metadata in `data-language="html"`. These language
+attributes stay outside the displayed snippet and surrounding explanations.
+Independent child documents declare their own language and direction.
 
 Put example-local styles in files listed by `live.styles`. Shared example
 styles come from the index's `styles` array. Keep selectors scoped to their
@@ -113,10 +129,14 @@ the same file can be deduplicated. It never deploys the checkout or `node_module
 Update Pages workflow path triggers when adding runtime dependencies.
 Staged README links stay local only when their targets are included in the site;
 editing guides and other source documents link to the declared repository.
+Fragment-only README links also point to the rendered GitHub README, whose
+heading IDs provide their destinations.
 Wide README tables sit in named, keyboard-focusable scroll regions on narrow
 screens rather than widening the landing page. Tab to a region, then use the
 arrow keys to scroll; its visible focus outline identifies the active region.
 The table keeps its native semantics, and scrolling works without JavaScript.
+The README uses native system colors in light and dark modes. Code blocks are
+keyboard-focusable so their overflow can be scrolled without a pointer.
 
 The version lifecycle rebuilds and stages every compiler output, including child
 documents and assets, along with the updated authored CDN registration. The pin
@@ -170,6 +190,13 @@ styles. A classic script here can restore a saved theme before its first styled
 paint. Registration still runs after the child’s main content, followed by
 behavior mounting. Omit `live.head` to retain the existing document output;
 inline examples cannot declare it.
+
+Keep the document’s main content in `live.html`. Put a page footer in a separate
+authored HTML file and reference it with optional `live.footer`. The compiler
+emits that content after `main`, preserving the footer’s native `contentinfo`
+landmark. The footer path follows the same confinement rules as registration
+and head inputs; inline examples cannot declare it. Omitting it preserves the
+existing document output.
 
 Author document HTML, embedded CSS, and registration URLs for the generated
 child's output location, not for the metadata file or parent

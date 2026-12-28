@@ -180,6 +180,54 @@ async function serveBehaviorFixture(page) {
 	);
 }
 
+for (const mode of ['light', 'dark', 'forced-colors']) {
+	test(`staged README keeps readable code and keyboard focus in ${mode}`, async ({
+		page,
+	}) => {
+		await page.emulateMedia({
+			colorScheme: mode === 'dark' ? 'dark' : 'light',
+			forcedColors: mode === 'forced-colors' ? 'active' : 'none',
+		});
+		await serveDemo(page);
+		await page.goto('http://code-demo.test/_site/index.html');
+		const code = page.locator('pre').first();
+		await expect(code).toHaveAttribute('tabindex', '0');
+		await code.focus();
+		await expect(code).toBeFocused();
+		const contrasts = await page
+			.locator('body, pre')
+			.evaluateAll((nodes) => {
+				const luminance = (color) => {
+					const channels = color
+						.match(/[\d.]+/g)
+						.slice(0, 3)
+						.map((value) => {
+							const channel = Number(value) / 255;
+							return channel <= 0.04045
+								? channel / 12.92
+								: ((channel + 0.055) / 1.055) ** 2.4;
+						});
+					return (
+						channels[0] * 0.2126 +
+						channels[1] * 0.7152 +
+						channels[2] * 0.0722
+					);
+				};
+				return nodes.map((node) => {
+					const style = getComputedStyle(node);
+					const foreground = luminance(style.color);
+					const background = luminance(style.backgroundColor);
+					return (
+						(Math.max(foreground, background) + 0.05) /
+						(Math.min(foreground, background) + 0.05)
+					);
+				});
+			});
+		for (const ratio of contrasts)
+			expect(ratio).toBeGreaterThanOrEqual(4.5);
+	});
+}
+
 test('landing tables scroll by keyboard without overflowing a 320px page', async ({
 	page,
 }) => {

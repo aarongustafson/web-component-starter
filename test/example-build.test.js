@@ -23,6 +23,103 @@ afterEach(async () => {
 		await rm(root, { recursive: true, force: true });
 });
 
+it('preserves a localized page shell and language scopes without changing sibling pages', async () => {
+	const root = await fixture();
+	const baseline = await buildExamples({ cwd: root, write: false });
+	const path = join(root, 'examples/index.json');
+	const index = JSON.parse(await readFile(path, 'utf8'));
+	index.pages[1].shell = 'esm/page-fr.html';
+	await writeFile(path, JSON.stringify(index));
+	await writeFile(
+		join(root, 'examples/esm/page-fr.html'),
+		'<!doctype html><html lang="fr"><head><title>{{title}}</title></head><body><a href="#main">Aller aux exemples</a><main id="main">{{content}}</main>{{registration}}</body></html>',
+	);
+	const examplePath = join(root, 'examples/esm/example.json');
+	const example = JSON.parse(await readFile(examplePath, 'utf8'));
+	example.lang = 'fr';
+	await writeFile(examplePath, JSON.stringify(example));
+	const outputs = await buildExamples({ cwd: root, write: false });
+	const page = new DOMParser().parseFromString(
+		outputs.get('demo/esm.html'),
+		'text/html',
+	);
+	expect(page.documentElement.lang).toBe('fr');
+	expect(page.querySelector('a').textContent).toBe('Aller aux exemples');
+	expect(page.querySelector('.demo').lang).toBe('');
+	expect(page.querySelector('micro-lighter').lang).toBe('en');
+	expect(page.querySelector('pre').lang).toBe('fr');
+	expect(outputs.get('demo/index.html')).toBe(
+		baseline.get('demo/index.html'),
+	);
+	expect(outputs.get('demo/index.html')).toContain('<html lang="en">');
+	expect(outputs.get('demo/index.html')).not.toContain('Aller aux exemples');
+});
+
+it.each(['', null, 42, 'missing.html', '../../outside.html'])(
+	'rejects invalid, missing, or escaping per-page shell %s before writing',
+	async (shell) => {
+		const root = await fixture();
+		const path = join(root, 'examples/index.json');
+		const index = JSON.parse(await readFile(path, 'utf8'));
+		index.pages[1].shell = shell;
+		await writeFile(path, JSON.stringify(index));
+		await writeFile(join(root, 'demo/index.html'), 'Retained output');
+		await expect(buildExamples({ cwd: root })).rejects.toThrow();
+		expect(await readFile(join(root, 'demo/index.html'), 'utf8')).toBe(
+			'Retained output',
+		);
+	},
+);
+
+it('rejects symlinked per-page shells before writing output', async () => {
+	const root = await fixture();
+	const path = join(root, 'examples/index.json');
+	const index = JSON.parse(await readFile(path, 'utf8'));
+	index.pages[1].shell = 'esm/symlink.html';
+	await writeFile(path, JSON.stringify(index));
+	await symlink(
+		join(root, 'examples/page.html'),
+		join(root, 'examples/esm/symlink.html'),
+	);
+	await expect(buildExamples({ cwd: root })).rejects.toThrow(/ordinary/);
+});
+
+it('confines optional per-page head inputs and emits them before styles without leaking to siblings', async () => {
+	const root = await fixture();
+	const indexPath = join(root, 'examples/index.json');
+	const index = JSON.parse(await readFile(indexPath, 'utf8'));
+	index.pages[1].head = 'esm/head.html';
+	await writeFile(indexPath, JSON.stringify(index));
+	await writeFile(
+		join(root, 'examples/esm/head.html'),
+		'<script>globalThis.styleResults = new WeakMap();</script>',
+	);
+	const shell = await readFile(join(root, 'examples/page.html'), 'utf8');
+	await writeFile(
+		join(root, 'examples/page.html'),
+		shell.replace('<head>', '<head>{{head}}'),
+	);
+	const outputs = await buildExamples({ cwd: root, write: false });
+	const html = outputs.get('demo/esm.html');
+	expect(html.match(/globalThis\.styleResults/g)).toHaveLength(1);
+	expect(html.indexOf('globalThis.styleResults')).toBeLessThan(
+		html.indexOf('rel="stylesheet"'),
+	);
+	expect(outputs.get('demo/index.html')).not.toContain(
+		'globalThis.styleResults',
+	);
+	index.pages[1].head = 'esm/missing.html';
+	await writeFile(indexPath, JSON.stringify(index));
+	await expect(buildExamples({ cwd: root, write: false })).rejects.toThrow(
+		/ENOENT/,
+	);
+	index.pages[1].head = '../../outside.html';
+	await writeFile(indexPath, JSON.stringify(index));
+	await expect(buildExamples({ cwd: root, write: false })).rejects.toThrow(
+		/escapes/,
+	);
+});
+
 async function fixture() {
 	const root = await mkdtemp(join(tmpdir(), 'starter-examples-'));
 	temporary.push(root);
@@ -65,6 +162,21 @@ async function documentFixture(output) {
 	);
 	return root;
 }
+
+it('keeps the staged README readable with native light, dark, and forced-color pairs', async () => {
+	const root = await fixture();
+	await buildExamples({ cwd: root });
+	const output = await buildPages({ cwd: root });
+	const html = await readFile(join(output, 'index.html'), 'utf8');
+	expect(html).toContain('color-scheme:light dark');
+	expect(html).toContain('color:CanvasText;background:Canvas');
+	expect(html).toContain('color:LinkText');
+	expect(html).toContain('color:VisitedText');
+	expect(html).toContain('pre code{background:none;color:inherit');
+	expect(html).not.toContain('#f4f4f4');
+	expect(html).toContain('<pre tabindex="0">');
+	expect(html).not.toContain('<pre>');
+});
 
 it('preserves grouped examples in the top-level styled walkthrough order', async () => {
 	const root = await fixture();
@@ -131,6 +243,8 @@ it.each([
 		lang: 'en',
 		dir: 'ltr',
 		outputLang: null,
+		codeLang: null,
+		controlLang: null,
 		outputDir: null,
 	},
 	{
@@ -138,6 +252,8 @@ it.each([
 		lang: 'es',
 		dir: 'ltr',
 		outputLang: 'es',
+		codeLang: 'es',
+		controlLang: null,
 		outputDir: null,
 	},
 	{
@@ -145,6 +261,8 @@ it.each([
 		lang: 'ar',
 		dir: 'rtl',
 		outputLang: 'ar',
+		codeLang: 'ar',
+		controlLang: null,
 		outputDir: 'rtl',
 	},
 	{
@@ -152,6 +270,8 @@ it.each([
 		lang: 'en',
 		dir: 'ltr',
 		outputLang: 'en',
+		codeLang: null,
+		controlLang: 'en',
 		outputDir: 'ltr',
 	},
 	{
@@ -159,11 +279,21 @@ it.each([
 		lang: 'ar',
 		dir: 'rtl',
 		outputLang: null,
+		codeLang: 'ar',
+		controlLang: 'en',
 		outputDir: null,
 	},
 ])(
-	'emits only language/direction overrides for $lang/$dir under $root',
-	async ({ root: htmlRoot, lang, dir, outputLang, outputDir }) => {
+	'separates English controls from $lang/$dir code and live scopes under $root',
+	async ({
+		root: htmlRoot,
+		lang,
+		dir,
+		outputLang,
+		outputDir,
+		codeLang,
+		controlLang,
+	}) => {
 		const root = await fixture();
 		const shellPath = join(root, 'examples/page.html');
 		await writeFile(
@@ -183,8 +313,11 @@ it.each([
 		template.innerHTML = outputs.get('demo/index.html');
 		const example = template.content.querySelector('#basic-example');
 		expect(example.querySelector('pre').getAttribute('lang')).toBe(
-			outputLang,
+			codeLang,
 		);
+		expect(
+			example.querySelector('micro-lighter').getAttribute('lang'),
+		).toBe(controlLang);
 		expect(example.querySelector('pre').getAttribute('data-language')).toBe(
 			'html',
 		);
@@ -342,6 +475,48 @@ it('preserves a script-free document at its existing public demo URL', async () 
 	const output = await buildPages({ cwd: root });
 	expect(await readFile(join(output, 'demo/no-script.html'), 'utf8')).toBe(
 		child,
+	);
+});
+
+it('redirects README fragment links to rendered GitHub headings', async () => {
+	const root = await fixture();
+	await writeFile(
+		join(root, 'README.md'),
+		'# Component\n\n[Localization](#localization-i18n)\n[Behavior](#behavior-and-completion)\n\n## Localization (i18n)\n\n## Behavior and completion\n',
+	);
+	await buildExamples({ cwd: root });
+	const output = await buildPages({ cwd: root });
+	const readme = await readFile(join(output, 'index.html'), 'utf8');
+	for (const fragment of ['localization-i18n', 'behavior-and-completion'])
+		expect(readme).toContain(
+			`href="https://github.com/aarongustafson/web-component-starter/blob/main/README.md#${fragment}"`,
+		);
+});
+
+it('keeps an authored document footer outside main and confines its source', async () => {
+	const root = await documentFixture('demo/footer.html');
+	const path = join(root, 'examples/basic/example.json');
+	const metadata = JSON.parse(await readFile(path, 'utf8'));
+	metadata.live.footer = 'footer.html';
+	await writeFile(path, JSON.stringify(metadata));
+	await writeFile(
+		join(root, 'examples/basic/footer.html'),
+		'<footer><a href="./index.html">All examples</a></footer>',
+	);
+	const outputs = await buildExamples({ cwd: root, write: false });
+	const child = outputs.get('demo/footer.html');
+	const parsed = new DOMParser().parseFromString(child, 'text/html');
+	expect(parsed.querySelector('main footer')).toBeNull();
+	expect(parsed.querySelector('body > footer a').textContent).toBe(
+		'All examples',
+	);
+	expect(
+		JSON.parse(outputs.get('examples/catalog.json')).examples[0].footer,
+	).toContain('<footer>');
+	metadata.live.footer = '../footer.html';
+	await writeFile(path, JSON.stringify(metadata));
+	await expect(buildExamples({ cwd: root, write: false })).rejects.toThrow(
+		'escapes',
 	);
 });
 
