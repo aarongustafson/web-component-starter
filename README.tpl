@@ -122,6 +122,9 @@ additional APIs your component needs.
 
 ## Development
 
+Follow [the development setup](CONTRIBUTING.md#development-setup) for the
+required Node.js/npm versions and a clean dependency install.
+
 Edit [the example sources](examples/README.md), then run
 `npm run examples:build` to update static demos and the example catalog.
 `npm run examples:check` verifies generated files without writing.
@@ -129,9 +132,6 @@ Edit [the example sources](examples/README.md), then run
 it does not copy development dependencies or publish the package.
 
 ```bash
-# Install dependencies
-npm install
-
 # Run tests
 npm test
 
