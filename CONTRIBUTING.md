@@ -67,13 +67,17 @@ passing.
 
 Draft pull requests run lint and unit tests on Node.js 24. Marking a pull
 request ready for review runs the full Node.js matrix, coverage, browser
-checks, and npm 12 installation checks. Later pushes to a ready pull request,
+checks, and Linux npm 12 installation checks. Later pushes to a ready pull request,
 pushes to `main`, and manual CI runs also receive full verification.
 Returning a pull request to draft cancels its superseded CI run.
 
 Lint runs once in the normal Node.js matrix. Node.js 22 runs the unit suite
-with coverage instead of running it twice; npm 12 jobs retain their separate
-Linux and macOS toolchain checks. Skipped draft checks do not establish browser
+with coverage instead of running it twice. Linux npm 12 checks run automatically;
+macOS ARM checks run only when you select **Run the optional macOS ARM npm 12
+checks** under **Actions > CI > Run workflow**. The option is off by default.
+Opting in adds macOS alongside Linux, with the same strict install, lint, and
+unit checks. Failures still fail the run; an unrequested macOS check is not a
+passing result. Skipped draft checks do not establish browser
 or release readiness. Wait for full checks on the final revision before merging.
 CI cancellation is scoped to pull requests, not publication or deployment.
 
@@ -92,7 +96,8 @@ It distinguishes shared starter-owned files from component-local examples.
 
 ### Dependency install scripts
 
-CI checks a clean install with npm 12 on Linux and macOS. It rejects
+CI checks a clean install with npm 12 on Linux, and on macOS ARM when requested
+through the manual workflow option. It rejects
 unreviewed dependency install scripts and disallows Git and remote URL
 dependencies. npm 12 requires Node.js 22.22.2, 24.15.0, or newer compatible
 releases; CI uses Node.js 26. The `packageManager` field records the tested
@@ -117,8 +122,9 @@ also need an explicit reviewed contract.
 
 These checks cover action-step environments and diagnostic shells too. Do not
 interpolate Actions expressions into run blocks. Keep diagnostics output-only;
-`printf` accepts the reviewed `%s\n` format. Retain both required npm 12 runners
-without matrix exclusions, and keep both explicit dependency script denials.
+`printf` accepts the reviewed `%s\n` format. Retain the automatic Linux and
+opt-in macOS npm 12 runner selection without matrix exclusions, and keep both
+explicit dependency script denials.
 
 Keep manual publishing dry-run by default, and set up Node.js 26 before npm
 runs in the npm 12 job. Use a literal checkout-root working directory or
