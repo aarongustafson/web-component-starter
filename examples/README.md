@@ -97,6 +97,17 @@ Static pages load each present example’s behavior independently, after finding
 its own Code/Live pair. A delayed or failed module does not prevent other
 examples from initializing. Failed imports or mounts report the example ID in
 the console; keep useful native markup while enhancement is unavailable.
+Importing `demo/example-behaviors.js` waits for the present examples' mounts to
+finish or report a failure. When behaviors must prepare demo transports before
+components initialize, load registration afterward with a dynamic import:
+
+```js
+import './example-behaviors.js';
+await import('../define.js');
+```
+
+Two static imports don't guarantee this order when a dependency loads
+asynchronously.
 
 ## Declare public runtime files
 
