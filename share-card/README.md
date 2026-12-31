@@ -85,9 +85,23 @@ when scaffolded. Preserve useful local explanations and alt text.
 
 The workspace scaffold command never overwrites an existing `share-card`
 directory. Its `--check` mode compares only the two shared files; it doesn't
-validate the example, capture images, or update anything. This isn't a new
-resource-sync category. Review future shared-tool changes separately rather
-than overwriting authored files.
+validate the example, capture images, or update anything.
+
+After reviewing and committing the card, use the workspace's guarded category
+to enroll its shared tools:
+
+```sh
+npm run resources:sync -- COMPONENT-NAME --category share-card --dry-run
+npm run resources:sync -- COMPONENT-NAME --category share-card --browser
+```
+
+First enrollment requires exact, tracked starter copies of the runner and
+theme. The command generates `share-card/shared-source.json` with the starter
+revision and hashes. Later updates verify that baseline before writing, and
+refuse local drift. Don't create or edit the receipt manually.
+Only those two shared files and the receipt are managed; authored capture
+files and generated images stay local. Sync doesn't regenerate or inspect
+images. The component's capture command remains usable without the wrapper.
 
 Keep this directory out of runtime packages. The starter's explicit npm
 published-file list already excludes it.
