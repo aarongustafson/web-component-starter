@@ -90,7 +90,14 @@ export async function captureCard({
 			await document.fonts.ready;
 			await Promise.all(
 				[...document.images].map(async (image) => {
-					await image.decode();
+					try {
+						await image.decode();
+					} catch (cause) {
+						throw new Error(
+							`Image could not be decoded: ${image.currentSrc || image.src}`,
+							{ cause },
+						);
+					}
 					if (!image.naturalWidth)
 						throw new Error(
 							`Image did not load: ${image.currentSrc || image.src}`,

@@ -98,7 +98,13 @@ for (const [name, body, options] of [
 					setup: async () => {},
 					...options,
 				}),
-			).rejects.toThrow();
+			).rejects.toThrow(
+				name === 'missing assets'
+					? /missing\.png/
+					: name === 'external assets'
+						? /invalid\.example/
+						: /.+/,
+			);
 			if (name === 'missing fonts') {
 				expect(
 					await readFile(join(card.directory, 'hero.png'), 'utf8'),
