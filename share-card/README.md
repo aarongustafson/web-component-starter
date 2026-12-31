@@ -60,6 +60,14 @@ fonts, image decoding, overflow, console errors, page exceptions, HTTP errors,
 and failed or external requests. Component readiness and state assertions stay
 in the local `setup` function.
 
+Image checks include nested open shadow roots. Content inside closed shadow
+roots still needs component-owned readiness assertions. Requests already
+started by loading or setup must settle before capture, with another check
+before export. Each settling check has a 10-second limit and reports the
+pending URLs on timeout; failed checks leave existing image exports untouched.
+This doesn’t wait for arbitrary future timers or replace meaningful setup
+assertions.
+
 After those assertions pass, it exports:
 
 - `hero@2x.png`: opaque 2560 x 1280 master.

@@ -51,13 +51,45 @@ export async function captureCard({
 		});
 		const page = await context.newPage();
 		const failures = [];
+		const pending = new Set();
+		page.on('request', (request) => pending.add(request));
+		page.on('requestfinished', (request) => pending.delete(request));
 		page.on('pageerror', (error) => failures.push(error.message));
 		page.on('console', (message) => {
 			if (message.type() === 'error') failures.push(message.text());
 		});
-		page.on('requestfailed', (request) =>
-			failures.push(`${request.url()}: ${request.failure()?.errorText}`),
-		);
+		page.on('requestfailed', (request) => {
+			pending.delete(request);
+			failures.push(`${request.url()}: ${request.failure()?.errorText}`);
+		});
+		async function settleRequests() {
+			const deadline = Date.now() + 10_000;
+			const timeoutError = () =>
+				new Error(
+					`Timed out waiting for capture requests after 10000 ms:\n${[...pending].map((request) => request.url()).join('\n')}`,
+				);
+			while (pending.size) {
+				const remaining = deadline - Date.now();
+				if (remaining <= 0) throw timeoutError();
+				await new Promise((resolve, reject) => {
+					const cleanup = () => {
+						clearTimeout(timer);
+						page.off('requestfinished', settled);
+						page.off('requestfailed', settled);
+					};
+					const settled = () => {
+						cleanup();
+						resolve();
+					};
+					const timer = setTimeout(() => {
+						cleanup();
+						reject(timeoutError());
+					}, remaining);
+					page.once('requestfinished', settled);
+					page.once('requestfailed', settled);
+				});
+			}
+		}
 		page.on('response', (response) => {
 			if (response.status() >= 400)
 				failures.push(`HTTP ${response.status()}: ${response.url()}`);
@@ -86,10 +118,19 @@ export async function captureCard({
 			}
 		}, fonts);
 		await setup(page);
+		await settleRequests();
 		await page.evaluate(async () => {
 			await document.fonts.ready;
+			const images = [];
+			const roots = [document];
+			while (roots.length)
+				for (const element of roots.pop().querySelectorAll('*')) {
+					if (element instanceof HTMLImageElement)
+						images.push(element);
+					if (element.shadowRoot) roots.push(element.shadowRoot);
+				}
 			await Promise.all(
-				[...document.images].map(async (image) => {
+				images.map(async (image) => {
 					try {
 						await image.decode();
 					} catch (cause) {
@@ -113,6 +154,7 @@ export async function captureCard({
 				);
 		});
 		await page.mouse.move(16, 16);
+		await settleRequests();
 		const master = await page.screenshot({
 			type: 'png',
 			animations: 'disabled',
@@ -151,6 +193,7 @@ export async function captureCard({
 			},
 			`data:image/png;base64,${master.toString('base64')}`,
 		);
+		await settleRequests();
 		if (failures.length)
 			throw new Error(`Capture failed:\n${failures.join('\n')}`);
 		const outputs = [

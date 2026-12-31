@@ -11,9 +11,10 @@ test.skip(
 	'The share-card exporter deliberately uses Chromium.',
 );
 
-async function fixture(body) {
+async function fixture(body, respond = () => false) {
 	const directory = await mkdtemp(join(tmpdir(), 'share card exports-'));
 	const server = createServer((request, response) => {
+		if (respond(request, response)) return;
 		response.writeHead(request.url === '/missing.png' ? 404 : 200, {
 			'content-type': 'text/html',
 		});
@@ -40,6 +41,7 @@ async function fixture(body) {
 			},
 		},
 		async close() {
+			server.closeAllConnections();
 			await new Promise((resolve, reject) =>
 				server.close((error) => (error ? reject(error) : resolve())),
 			);
@@ -112,6 +114,101 @@ for (const [name, body, options] of [
 				expect(await readdir(card.directory)).toEqual(['hero.png']);
 			} else expect(await readdir(card.directory)).toEqual([]);
 		} finally {
+			await card.close();
+		}
+	});
+}
+
+test('rejects corrupt images inside nested open shadow roots', async () => {
+	const card = await fixture(
+		`<div id="host"></div><script>
+			const outer = document.getElementById('host').attachShadow({ mode: 'open' });
+			outer.innerHTML = '<div id="nested"></div>';
+			outer.getElementById('nested').attachShadow({ mode: 'open' }).innerHTML =
+				'<img src="/corrupt.png" alt="Example">';
+		</script>`,
+		(request, response) => {
+			if (request.url !== '/corrupt.png') return false;
+			response.writeHead(200, { 'content-type': 'image/png' });
+			response.end('Not a PNG');
+			return true;
+		},
+	);
+	try {
+		await expect(
+			captureCard({
+				...card.options,
+				setup: async () => {},
+			}),
+		).rejects.toThrow(/Image could not be decoded:.*corrupt\.png/);
+		expect(await readdir(card.directory)).toEqual([]);
+	} finally {
+		await card.close();
+	}
+});
+
+for (const status of [200, 500, null]) {
+	test(`settles setup requests before capture or fails explicitly (${status ?? 'never finishes'})`, async () => {
+		let timer;
+		let finished = false;
+		let notifyRequest;
+		const started = new Promise((resolve) => {
+			notifyRequest = resolve;
+		});
+		const card = await fixture('', (request, response) => {
+			if (request.url !== '/delayed') return false;
+			notifyRequest();
+			if (status !== null)
+				timer = setTimeout(() => {
+					response.writeHead(status, {
+						'content-type': 'text/plain',
+					});
+					response.end('Delayed fixture response');
+					finished = true;
+				}, 1500);
+			return true;
+		});
+		try {
+			if (status !== 200)
+				await writeFile(
+					join(card.directory, 'hero.png'),
+					'Existing artwork',
+				);
+			const capture = captureCard({
+				...card.options,
+				async setup(page) {
+					await page.evaluate(() => {
+						void fetch('/delayed');
+					});
+					await started;
+					if (status === 200) {
+						const screenshot = page.screenshot.bind(page);
+						page.screenshot = (...args) => {
+							expect(
+								finished,
+								'Requests must settle before the screenshot.',
+							).toBe(true);
+							return screenshot(...args);
+						};
+					}
+				},
+			});
+			if (status === 200) {
+				await capture;
+				expect((await readdir(card.directory)).length).toBe(3);
+			} else {
+				await expect(capture).rejects.toThrow(
+					status === 500
+						? /HTTP 500:.*\/delayed/
+						: /Timed out[\s\S]*\/delayed/,
+				);
+				expect(
+					await readFile(join(card.directory, 'hero.png'), 'utf8'),
+				).toBe('Existing artwork');
+				expect(await readdir(card.directory)).toEqual(['hero.png']);
+			}
+		} finally {
+			clearTimeout(timer);
 			await card.close();
 		}
 	});
