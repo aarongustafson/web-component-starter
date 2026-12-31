@@ -1,0 +1,93 @@
+# Share-card scaffold
+
+Use this directory to build a repeatable image of the real component, not a
+screenshot of its documentation. The starter provides the capture mechanics and
+series styling; each component owns its example and the state being shown.
+Nothing captures, uploads, or publishes automatically.
+
+## Author the example
+
+Edit `index.html` to import the local component and show a small, realistic
+example. Keep navigation, code blocks, headings, and unrelated controls out of
+the artwork. Use `.share-card-stage` and `.share-card-panel` for one panel.
+Add `data-panels="two"` to the stage for a paired comparison.
+
+Load component-specific capture styles after `theme.css`. Override the
+`--share-card-*` tokens there when needed; don't edit the shared theme just to
+style one component. Keep production and managed demo-shell files unchanged.
+
+In `capture.mjs`, replace the `setup` error with real interactions and
+assertions. Wait for custom-element registration and meaningful rendered
+output, not just a timeout. For example, select a real option and assert the
+resulting count, or seek a real audio element and assert its progress. Never
+redraw generated UI or replace component behavior with a mock.
+
+Write meaningful `altText`, and record fictional fixtures and their source.
+Declare the exact font specifications used. The shared theme uses local
+**Arial** and **Arial Bold**, without redistributing either font. The capture
+fails if a declared font isn't available. Use `fonts: []` only for artwork
+without text.
+
+The initial scaffold deliberately refuses to export until `setup` is authored.
+It isn't a ready-made card or proof that enhancement works.
+
+## Capture
+
+Install the component's locked development dependencies and the Chromium
+browser matching its declared Playwright version. Serve the repository root
+from an HTTP server bound to `127.0.0.1`.
+
+In the private workspace, use its server manager from the workspace root:
+
+```sh
+npm run servers:status -- COMPONENT-NAME
+npm run servers:start -- COMPONENT-NAME
+```
+
+From the component repository root, pass the returned base URL:
+
+```sh
+node share-card/capture.mjs http://127.0.0.1:PORT
+```
+
+The capture also works outside the workspace with any equivalent local server.
+It opens `/share-card/`, avoiding static-server redirects from `index.html`
+that can break relative asset URLs.
+
+`capture-core.mjs` uses a fresh Chromium context, a 1280 x 640 viewport, 2x
+device scale, `en-US`, UTC, light colors, and reduced motion. It checks declared
+fonts, image decoding, overflow, console errors, page exceptions, HTTP errors,
+and failed or external requests. Component readiness and state assertions stay
+in the local `setup` function.
+
+After those assertions pass, it exports:
+
+- `hero@2x.png`: opaque 2560 x 1280 master.
+- `hero.png`: opaque 1280 x 640 PNG, strictly below 1,000,000 bytes.
+- `preview.png`: 640 x 320, downsampled from the final image.
+
+The command reports the actual Chromium version, alt text, dimensions, and byte
+counts. Record the version and local setup with the finished card. Inspect both
+the final image and preview after regeneration; automated checks don't
+establish accessibility conformance or assistive-technology behavior.
+
+Stop only previews you started, using the workspace manager when applicable:
+
+```sh
+npm run servers:stop -- COMPONENT-NAME
+```
+
+## Ownership
+
+`capture-core.mjs` and `theme.css` are exact starter copies. `index.html`,
+`capture.mjs`, local styles, fixtures, and this README become component-owned
+when scaffolded. Preserve useful local explanations and alt text.
+
+The workspace scaffold command never overwrites an existing `share-card`
+directory. Its `--check` mode compares only the two shared files; it doesn't
+validate the example, capture images, or update anything. This isn't a new
+resource-sync category. Review future shared-tool changes separately rather
+than overwriting authored files.
+
+Keep this directory out of runtime packages. The starter's explicit npm
+published-file list already excludes it.

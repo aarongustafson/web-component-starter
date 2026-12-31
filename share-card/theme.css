@@ -1,0 +1,62 @@
+@font-face {
+	font-family: 'Share Card Arial';
+	src: local('Arial');
+	font-weight: 400;
+}
+
+@font-face {
+	font-family: 'Share Card Arial';
+	src: local('Arial Bold');
+	font-weight: 700;
+}
+
+:root {
+	--share-card-background: #e7eff2;
+	--share-card-panel: #fff;
+	--share-card-text: #193b49;
+	--share-card-accent: #194766;
+	--share-card-border: #d8e3e8;
+	--share-card-radius: 16px;
+	--share-card-margin: 64px;
+	--share-card-padding: 48px;
+	--share-card-gap: 32px;
+}
+
+* {
+	box-sizing: border-box;
+	animation: none !important;
+	transition: none !important;
+	caret-color: transparent;
+}
+
+html,
+body {
+	margin: 0;
+	width: 1280px;
+	height: 640px;
+	background: var(--share-card-background);
+	color: var(--share-card-text);
+	font: 26px / 1.4 'Share Card Arial';
+}
+
+.share-card-stage {
+	display: grid;
+	align-items: center;
+	gap: var(--share-card-gap);
+	padding: var(--share-card-margin);
+	height: 100%;
+}
+
+.share-card-stage[data-panels='two'] {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	align-items: stretch;
+}
+
+.share-card-panel {
+	min-width: 0;
+	padding: var(--share-card-padding);
+	background: var(--share-card-panel);
+	border: 1px solid var(--share-card-border);
+	border-radius: var(--share-card-radius);
+	box-shadow: 0 8px 24px #193b490a;
+}
