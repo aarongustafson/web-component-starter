@@ -25,6 +25,7 @@ it('substitutes the generated element name in the retained styling guide', async
 		await mkdir(join(root, '.git'));
 		await cp('examples', join(root, 'examples'), { recursive: true });
 		await cp('demo', join(root, 'demo'), { recursive: true });
+		await cp('share-card', join(root, 'share-card'), { recursive: true });
 		const retainedCiFiles = [
 			'.github/workflows/ci.yml',
 			'test/ci.test.js',
@@ -101,6 +102,15 @@ require('node:module').syncBuiltinESMExports();
 			join(root, 'WEB-COMPONENTS-BEST-PRACTICES.md'),
 			'utf8',
 		);
+		const captureGuide = await readFile(
+			join(root, 'share-card/README.md'),
+			'utf8',
+		);
+		expect(captureGuide).toContain('servers:start -- form-guide-fixture');
+		expect(captureGuide).not.toContain('COMPONENT-NAME');
+		expect(
+			await readFile(join(root, 'share-card/capture-core.mjs'), 'utf8'),
+		).toBe(await readFile('share-card/capture-core.mjs', 'utf8'));
 		expect(await readFile(join(root, 'setup-commands.txt'), 'utf8')).toBe(
 			'npm install\nnpm run examples:build\n',
 		);
