@@ -68,6 +68,12 @@ pending URLs on timeout; failed checks leave existing image exports untouched.
 This doesn’t wait for arbitrary future timers or replace meaningful setup
 assertions.
 
+Exports are staged together before replacing existing regular files. If a
+replacement fails, the runner restores the previous set. Non-file targets are
+rejected without replacing artwork. If restoration itself fails, the error
+reports the staging directory containing recovery files. Replacement isn't
+atomic across all three paths; don't run concurrent captures into one directory.
+
 After those assertions pass, it exports:
 
 - `hero@2x.png`: opaque 2560 x 1280 master.

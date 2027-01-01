@@ -1,5 +1,14 @@
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import filesystem from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
+import {
+	mkdir,
+	mkdtemp,
+	readFile,
+	readdir,
+	rm,
+	writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -70,6 +79,81 @@ test('exports a real interacted state at all three required sizes', async () => 
 		await card.close();
 	}
 });
+
+test('preserves the previous export set when an output is a directory', async () => {
+	const card = await fixture('<label>Title <input></label>');
+	try {
+		await writeFile(join(card.directory, 'hero@2x.png'), 'Previous master');
+		await writeFile(join(card.directory, 'hero.png'), 'Previous hero');
+		await mkdir(join(card.directory, 'preview.png'));
+		await writeFile(
+			join(card.directory, 'preview.png/keep.txt'),
+			'Keep me',
+		);
+		await expect(captureCard(card.options)).rejects.toThrow();
+		expect(
+			await readFile(join(card.directory, 'hero@2x.png'), 'utf8'),
+		).toBe('Previous master');
+		expect(await readFile(join(card.directory, 'hero.png'), 'utf8')).toBe(
+			'Previous hero',
+		);
+		expect(
+			await readFile(
+				join(card.directory, 'preview.png/keep.txt'),
+				'utf8',
+			),
+		).toBe('Keep me');
+		expect((await readdir(card.directory)).sort()).toEqual([
+			'hero.png',
+			'hero@2x.png',
+			'preview.png',
+		]);
+	} finally {
+		await card.close();
+	}
+});
+
+for (const existing of [true, false]) {
+	test(`rolls back a failed final replacement (${existing ? 'existing exports' : 'new exports'})`, async () => {
+		const card = await fixture('<label>Title <input></label>');
+		const originalRename = filesystem.rename;
+		const names = ['hero@2x.png', 'hero.png', 'preview.png'];
+		try {
+			if (existing)
+				for (const name of names)
+					await writeFile(
+						join(card.directory, name),
+						`Previous ${name}`,
+					);
+			filesystem.rename = async (source, destination) => {
+				if (
+					destination.href ===
+						pathToFileURL(join(card.directory, 'preview.png'))
+							.href &&
+					source.href.endsWith('/preview.png')
+				)
+					throw new Error('Injected final replacement failure');
+				return originalRename(source, destination);
+			};
+			syncBuiltinESMExports();
+			await expect(captureCard(card.options)).rejects.toThrow(
+				/Injected final replacement failure/,
+			);
+			expect((await readdir(card.directory)).sort()).toEqual(
+				existing ? [...names].sort() : [],
+			);
+			if (existing)
+				for (const name of names)
+					expect(
+						await readFile(join(card.directory, name), 'utf8'),
+					).toBe(`Previous ${name}`);
+		} finally {
+			filesystem.rename = originalRename;
+			syncBuiltinESMExports();
+			await card.close();
+		}
+	});
+}
 
 for (const [name, body, options] of [
 	['page errors', '<script>throw new Error("Broken example")</script>', {}],

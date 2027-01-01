@@ -1,5 +1,63 @@
-import { writeFile } from 'node:fs/promises';
+import { lstat, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
 import { chromium } from '@playwright/test';
+
+async function replaceOutputs(directory, outputs) {
+	const stagingPath = await mkdtemp(new URL('.capture-', directory));
+	const staging = pathToFileURL(`${stagingPath}/`);
+	const files = outputs.map(([name, bytes]) => ({
+		name,
+		bytes,
+		target: new URL(name, directory),
+		staged: new URL(name, staging),
+		backup: new URL(`${name}.previous`, staging),
+		backedUp: false,
+		installed: false,
+	}));
+	try {
+		for (const file of files) {
+			await writeFile(file.staged, file.bytes);
+			try {
+				const previous = await lstat(file.target);
+				if (!previous.isFile())
+					throw new Error(
+						`Export target must be a regular file: ${file.target.href}`,
+					);
+				file.exists = true;
+			} catch (error) {
+				if (error.code !== 'ENOENT') throw error;
+			}
+		}
+		for (const file of files) {
+			if (file.exists) {
+				await rename(file.target, file.backup);
+				file.backedUp = true;
+			}
+			await rename(file.staged, file.target);
+			file.installed = true;
+		}
+	} catch (cause) {
+		const errors = [cause];
+		for (const file of [...files].reverse()) {
+			try {
+				if (file.installed) await rm(file.target);
+				if (file.backedUp) await rename(file.backup, file.target);
+			} catch (error) {
+				errors.push(error);
+			}
+		}
+		if (errors.length > 1)
+			throw new AggregateError(
+				errors,
+				`Export failed and rollback was incomplete. Recovery files remain at ${staging.href}`,
+			);
+		await rm(staging, { recursive: true });
+		throw new Error(`Could not replace card exports: ${cause.message}`, {
+			cause,
+		});
+	}
+	await rm(staging, { recursive: true });
+}
 
 export async function captureCard({
 	baseURL,
@@ -221,11 +279,7 @@ export async function captureCard({
 				bytes.readUInt32BE(20) !== height
 			)
 				throw new Error(`Incorrect exported dimensions: ${name}.`);
-		await Promise.all(
-			outputs.map(([name, bytes]) =>
-				writeFile(new URL(name, directory), bytes),
-			),
-		);
+		await replaceOutputs(directory, outputs);
 		return {
 			browser: browser.version(),
 			altText,
