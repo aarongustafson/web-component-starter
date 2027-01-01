@@ -56,7 +56,13 @@ async function replaceOutputs(directory, outputs) {
 			cause,
 		});
 	}
-	await rm(staging, { recursive: true });
+	try {
+		await rm(staging, { recursive: true });
+	} catch (error) {
+		console.warn(
+			`Card exports were replaced, but staging cleanup failed at ${staging.href}: ${error.message}`,
+		);
+	}
 }
 
 export async function captureCard({
@@ -107,19 +113,59 @@ export async function captureCard({
 			reducedMotion: 'reduce',
 			serviceWorkers: 'block',
 		});
+		await context.grantPermissions(['local-network-access'], {
+			origin: base.origin,
+		});
 		const page = await context.newPage();
 		const failures = [];
 		const pending = new Set();
-		page.on('request', (request) => pending.add(request));
-		page.on('requestfinished', (request) => pending.delete(request));
-		page.on('pageerror', (error) => failures.push(error.message));
-		page.on('console', (message) => {
+		context.on('request', (request) => {
+			pending.add(request);
+			if (new URL(request.url()).origin !== base.origin)
+				failures.push(
+					`External requests are not allowed: ${request.url()}`,
+				);
+		});
+		context.on('requestfinished', (request) => pending.delete(request));
+		context.on('weberror', (error) => failures.push(error.error().message));
+		context.on('console', (message) => {
 			if (message.type() === 'error') failures.push(message.text());
 		});
-		page.on('requestfailed', (request) => {
+		context.on('requestfailed', (request) => {
 			pending.delete(request);
 			failures.push(`${request.url()}: ${request.failure()?.errorText}`);
 		});
+		async function withinDeadline(label, action) {
+			let timer;
+			try {
+				return await Promise.race([
+					action(),
+					new Promise((resolve, reject) => {
+						timer = setTimeout(
+							() =>
+								reject(
+									new Error(
+										`Timed out during ${label} after 10000 ms.`,
+									),
+								),
+							10_000,
+						);
+					}),
+				]);
+			} catch (cause) {
+				const message =
+					cause.name === 'TimeoutError' ||
+					/\bTimeout \d+ms exceeded\b/.test(cause.message)
+						? `Timed out during ${label} after 10000 ms.`
+						: cause.message;
+				throw new Error(
+					`${label} failed: ${message}\nPending requests:\n${[...pending].map((request) => request.url()).join('\n')}`,
+					{ cause },
+				);
+			} finally {
+				clearTimeout(timer);
+			}
+		}
 		async function settleRequests() {
 			const deadline = Date.now() + 10_000;
 			const timeoutError = () =>
@@ -132,8 +178,8 @@ export async function captureCard({
 				await new Promise((resolve, reject) => {
 					const cleanup = () => {
 						clearTimeout(timer);
-						page.off('requestfinished', settled);
-						page.off('requestfailed', settled);
+						context.off('requestfinished', settled);
+						context.off('requestfailed', settled);
 					};
 					const settled = () => {
 						cleanup();
@@ -143,66 +189,158 @@ export async function captureCard({
 						cleanup();
 						reject(timeoutError());
 					}, remaining);
-					page.once('requestfinished', settled);
-					page.once('requestfailed', settled);
+					context.once('requestfinished', settled);
+					context.once('requestfailed', settled);
 				});
 			}
 		}
-		page.on('response', (response) => {
+		context.on('response', (response) => {
 			if (response.status() >= 400)
 				failures.push(`HTTP ${response.status()}: ${response.url()}`);
 		});
-		await page.route('**/*', (route) => {
+		await context.route('**/*', async (route) => {
 			if (new URL(route.request().url()).origin !== base.origin) {
 				failures.push(
 					`External requests are not allowed: ${route.request().url()}`,
 				);
 				return route.abort();
 			}
-			return route.continue();
-		});
-		await page.goto(new URL('/share-card/', base).href);
-		await page.evaluate(async (specifications) => {
-			await document.fonts.ready;
-			for (const specification of specifications) {
-				const loaded = await document.fonts.load(specification);
-				if (
-					!loaded.length ||
-					loaded.some((font) => font.status !== 'loaded')
-				)
-					throw new Error(
-						`Required local font is unavailable: ${specification}`,
-					);
+			let response;
+			try {
+				response = await withinDeadline('Request', () =>
+					route.fetch({
+						maxRedirects: 0,
+						timeout: 10_000,
+					}),
+				);
+			} catch (cause) {
+				failures.push(
+					`Request failed: ${route.request().url()}: ${cause.message}`,
+				);
+				return route.abort();
 			}
-		}, fonts);
+			try {
+				if (
+					response.status() >= 300 &&
+					response.status() < 400 &&
+					response.status() !== 304
+				) {
+					failures.push(
+						`Redirects are not allowed: ${route.request().url()} -> ${response.headers().location ?? '(no location)'}`,
+					);
+					return await route.abort();
+				}
+				const headers = response.headers();
+				const policy = headers['content-security-policy'];
+				headers['content-security-policy'] = policy
+					? `${policy}, worker-src 'none'`
+					: "worker-src 'none'";
+				return await route.fulfill({ response, headers });
+			} finally {
+				await response.dispose();
+			}
+		});
+		await context.routeWebSocket('**/*', (socket) => {
+			const target = new URL(socket.url());
+			target.protocol = target.protocol === 'wss:' ? 'https:' : 'http:';
+			if (target.origin !== base.origin) {
+				failures.push(
+					`External requests are not allowed: ${socket.url()}`,
+				);
+				return socket.close({
+					code: 1008,
+					reason: 'External requests are not allowed.',
+				});
+			}
+			return socket.connectToServer();
+		});
+		await withinDeadline('Navigation', () =>
+			page.goto(new URL('/share-card/', base).href, {
+				timeout: 10_000,
+			}),
+		);
+		await withinDeadline('Font readiness', () =>
+			page.evaluate(async (specifications) => {
+				await document.fonts.ready;
+				for (const specification of specifications) {
+					const loaded = await document.fonts.load(specification);
+					if (
+						!loaded.length ||
+						loaded.some((font) => font.status !== 'loaded')
+					)
+						throw new Error(
+							`Required local font is unavailable: ${specification}`,
+						);
+				}
+			}, fonts),
+		);
+		await page.mouse.move(16, 16);
 		await setup(page);
 		await settleRequests();
+		await withinDeadline('Font readiness', () =>
+			page.evaluate(() => document.fonts.ready.then(() => undefined)),
+		);
 		await page.evaluate(async () => {
-			await document.fonts.ready;
 			const images = [];
 			const roots = [document];
 			while (roots.length)
 				for (const element of roots.pop().querySelectorAll('*')) {
-					if (element instanceof HTMLImageElement)
-						images.push(element);
+					if (
+						element instanceof HTMLImageElement &&
+						element.checkVisibility({
+							checkOpacity: true,
+							checkVisibilityCSS: true,
+						})
+					) {
+						const bounds = element.getBoundingClientRect();
+						if (
+							bounds.width > 0 &&
+							bounds.height > 0 &&
+							bounds.right > 0 &&
+							bounds.bottom > 0 &&
+							bounds.left < innerWidth &&
+							bounds.top < innerHeight
+						)
+							images.push(element);
+					}
 					if (element.shadowRoot) roots.push(element.shadowRoot);
 				}
-			await Promise.all(
-				images.map(async (image) => {
-					try {
-						await image.decode();
-					} catch (cause) {
-						throw new Error(
-							`Image could not be decoded: ${image.currentSrc || image.src}`,
-							{ cause },
+			const pendingImages = new Set(images);
+			let timer;
+			try {
+				await Promise.race([
+					Promise.all(
+						images.map(async (image) => {
+							try {
+								await image.decode();
+							} catch (cause) {
+								throw new Error(
+									`Image could not be decoded: ${image.currentSrc || image.src}`,
+									{ cause },
+								);
+							}
+							if (!image.naturalWidth)
+								throw new Error(
+									`Image did not load: ${image.currentSrc || image.src}`,
+								);
+							pendingImages.delete(image);
+						}),
+					),
+					new Promise((resolve, reject) => {
+						timer = setTimeout(
+							() =>
+								reject(
+									new Error(
+										`Image decoding timed out after 10000 ms:\n${[...pendingImages].map((image) => image.currentSrc || image.src).join('\n')}`,
+									),
+								),
+							10_000,
 						);
-					}
-					if (!image.naturalWidth)
-						throw new Error(
-							`Image did not load: ${image.currentSrc || image.src}`,
-						);
-				}),
-			);
+					}),
+				]);
+			} finally {
+				clearTimeout(timer);
+			}
 			if (
 				document.documentElement.scrollWidth !== 1280 ||
 				document.documentElement.scrollHeight !== 640
@@ -211,13 +349,13 @@ export async function captureCard({
 					'The artwork must fit 1280 x 640 without scrolling.',
 				);
 		});
-		await page.mouse.move(16, 16);
 		await settleRequests();
 		const master = await page.screenshot({
 			type: 'png',
 			animations: 'disabled',
 		});
-		const encoded = await page.evaluate(
+		const exportPage = await context.newPage();
+		const encoded = await exportPage.evaluate(
 			async (data) => {
 				const image = new Image();
 				image.src = data;
@@ -251,6 +389,7 @@ export async function captureCard({
 			},
 			`data:image/png;base64,${master.toString('base64')}`,
 		);
+		await exportPage.close();
 		await settleRequests();
 		if (failures.length)
 			throw new Error(`Capture failed:\n${failures.join('\n')}`);

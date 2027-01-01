@@ -60,7 +60,26 @@ fonts, image decoding, overflow, console errors, page exceptions, HTTP errors,
 and failed or external requests. Component readiness and state assertions stay
 in the local `setup` function.
 
-Image checks include nested open shadow roots. Content inside closed shadow
+External HTTP and WebSocket connections are blocked. Same-origin WebSockets
+pass through to the local server; `setup` must assert the required state for
+ongoing local connections.
+The fresh Chromium context grants local-network access only to the loopback
+page origin so local sockets still work when HTTP responses are intercepted.
+All HTTP redirects are refused before following them, including same-origin
+redirects. Use direct local URLs for the page and its assets.
+
+Dedicated and shared workers aren't supported during capture. The runner adds
+a separate `worker-src 'none'` Content Security Policy alongside any authored
+policy; worker creation fails the capture before worker scripts or sockets can
+run. Service workers are also disabled. Page and popup WebSockets still support
+same-origin connections. This restriction applies only to capture, not the
+component's production behavior.
+
+The pointer starts in an empty margin before `setup`. Setup may move it to
+establish a hover-dependent state; the runner won't move it away afterward.
+
+Image checks cover visible, in-viewport images, including nested open shadow
+roots; hidden and off-canvas images aren't decoded. Content inside closed shadow
 roots still needs component-owned readiness assertions. Requests already
 started by loading or setup must settle before capture, with another check
 before export. Each settling check has a 10-second limit and reports the
@@ -68,11 +87,20 @@ pending URLs on timeout; failed checks leave existing image exports untouched.
 This doesn’t wait for arbitrary future timers or replace meaningful setup
 assertions.
 
+Navigation, font readiness, and image decoding also have 10-second deadlines.
+Navigation errors report pending request URLs; decode timeouts identify the
+unfinished images. These failures preserve existing exports.
+Upstream HTTP fetches also have their own finite timeout, so a failed request
+cannot keep downloading while setup continues. Image resizing runs in a separate
+blank page without weakening the composition's Content Security Policy.
+
 Exports are staged together before replacing existing regular files. If a
 replacement fails, the runner restores the previous set. Non-file targets are
 rejected without replacing artwork. If restoration itself fails, the error
 reports the staging directory containing recovery files. Replacement isn't
 atomic across all three paths; don't run concurrent captures into one directory.
+If cleanup fails after all replacements succeed, the exports remain installed
+and the command warns with the staging path instead of reporting export failure.
 
 After those assertions pass, it exports:
 
