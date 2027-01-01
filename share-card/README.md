@@ -83,12 +83,17 @@ assertions.
 Navigation, font readiness, and image decoding also have 10-second deadlines.
 Navigation errors report pending request URLs; decode timeouts identify the
 unfinished images. These failures preserve existing exports.
+Upstream HTTP fetches also have their own finite timeout, so a failed request
+cannot keep downloading while setup continues. Image resizing runs in a separate
+blank page without weakening the composition's Content Security Policy.
 
 Exports are staged together before replacing existing regular files. If a
 replacement fails, the runner restores the previous set. Non-file targets are
 rejected without replacing artwork. If restoration itself fails, the error
 reports the staging directory containing recovery files. Replacement isn't
 atomic across all three paths; don't run concurrent captures into one directory.
+If cleanup fails after all replacements succeed, the exports remain installed
+and the command warns with the staging path instead of reporting export failure.
 
 After those assertions pass, it exports:
 

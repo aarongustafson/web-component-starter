@@ -255,6 +255,72 @@ for (const status of [404, 500]) {
 	});
 }
 
+test('closes a timed-out upstream fetch while setup is still running', async () => {
+	test.setTimeout(20_000);
+	let closed = false;
+	let notifyRequest;
+	const started = new Promise((resolve) => {
+		notifyRequest = resolve;
+	});
+	const card = await fixture('', (request, response) => {
+		if (request.url !== '/stalled') return false;
+		response.on('close', () => {
+			closed = true;
+		});
+		notifyRequest();
+		return true;
+	});
+	try {
+		await expect(
+			captureCard({
+				...card.options,
+				setup: async (page) => {
+					await page.evaluate(() => {
+						void fetch('/stalled').catch(() => {});
+					});
+					await started;
+					await expect
+						.poll(() => closed, { timeout: 12_000 })
+						.toBe(true);
+				},
+			}),
+		).rejects.toThrow(/Timed out[\s\S]*\/stalled/);
+		expect(closed).toBe(true);
+		expect(await readdir(card.directory)).toEqual([]);
+	} finally {
+		await card.close();
+	}
+});
+
+test('exports without allowing data images in the composition CSP', async () => {
+	const card = await fixture('', (request, response) => {
+		if (request.url === '/favicon.ico') {
+			response.writeHead(204);
+			response.end();
+			return true;
+		}
+		response.writeHead(200, {
+			'content-type': 'text/html',
+			'content-security-policy': "img-src 'self'",
+		});
+		response.end(`<!doctype html><html lang="en"><title>Card fixture</title>
+			<link rel="icon" href="/favicon.ico">
+			<style>html,body{margin:0;width:1280px;height:640px;background:#e7eff2}</style>
+			<body><label>Title <input></label></body></html>`);
+		return true;
+	});
+	try {
+		await captureCard(card.options);
+		expect((await readdir(card.directory)).sort()).toEqual([
+			'hero.png',
+			'hero@2x.png',
+			'preview.png',
+		]);
+	} finally {
+		await card.close();
+	}
+});
+
 test('bounds navigation and identifies the unfinished stylesheet', async () => {
 	test.setTimeout(20_000);
 	const card = await fixture(
@@ -371,6 +437,48 @@ test('rejects a symlink export without changing its target or existing exports',
 			'outside.txt',
 		]);
 	} finally {
+		await card.close();
+	}
+});
+
+test('reports cleanup warnings without rejecting completed exports', async () => {
+	const card = await fixture('<label>Title <input></label>');
+	const originalRm = filesystem.rm;
+	const originalWarn = console.warn;
+	const warnings = [];
+	try {
+		for (const name of ['hero@2x.png', 'hero.png', 'preview.png'])
+			await writeFile(join(card.directory, name), `Previous ${name}`);
+		filesystem.rm = async (target, options) => {
+			if (
+				target instanceof URL &&
+				/\/\.capture-[^/]+\/$/.test(target.pathname)
+			)
+				throw new Error('Injected staging cleanup failure');
+			return originalRm(target, options);
+		};
+		console.warn = (message) => warnings.push(message);
+		syncBuiltinESMExports();
+		const result = await captureCard(card.options);
+		const staging = (await readdir(card.directory)).find((name) =>
+			name.startsWith('.capture-'),
+		);
+		expect(staging).toBeTruthy();
+		expect(warnings).toEqual([
+			expect.stringContaining(
+				pathToFileURL(`${join(card.directory, staging)}/`).href,
+			),
+		]);
+		expect(warnings[0]).toContain('Injected staging cleanup failure');
+		for (const output of result.outputs) {
+			const bytes = await readFile(join(card.directory, output.name));
+			expect(bytes.length).toBe(output.bytes);
+			expect(bytes.subarray(1, 4).toString()).toBe('PNG');
+		}
+	} finally {
+		filesystem.rm = originalRm;
+		console.warn = originalWarn;
+		syncBuiltinESMExports();
 		await card.close();
 	}
 });

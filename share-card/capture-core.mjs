@@ -56,7 +56,13 @@ async function replaceOutputs(directory, outputs) {
 			cause,
 		});
 	}
-	await rm(staging, { recursive: true });
+	try {
+		await rm(staging, { recursive: true });
+	} catch (error) {
+		console.warn(
+			`Card exports were replaced, but staging cleanup failed at ${staging.href}: ${error.message}`,
+		);
+	}
 }
 
 export async function captureCard({
@@ -147,8 +153,13 @@ export async function captureCard({
 					}),
 				]);
 			} catch (cause) {
+				const message =
+					cause.name === 'TimeoutError' ||
+					/\bTimeout \d+ms exceeded\b/.test(cause.message)
+						? `Timed out during ${label} after 10000 ms.`
+						: cause.message;
 				throw new Error(
-					`${label} failed: ${cause.message}\nPending requests:\n${[...pending].map((request) => request.url()).join('\n')}`,
+					`${label} failed: ${message}\nPending requests:\n${[...pending].map((request) => request.url()).join('\n')}`,
 					{ cause },
 				);
 			} finally {
@@ -199,7 +210,7 @@ export async function captureCard({
 				response = await withinDeadline('Request', () =>
 					route.fetch({
 						maxRedirects: 0,
-						timeout: 0,
+						timeout: 10_000,
 					}),
 				);
 			} catch (cause) {
@@ -338,7 +349,8 @@ export async function captureCard({
 			type: 'png',
 			animations: 'disabled',
 		});
-		const encoded = await page.evaluate(
+		const exportPage = await context.newPage();
+		const encoded = await exportPage.evaluate(
 			async (data) => {
 				const image = new Image();
 				image.src = data;
@@ -372,6 +384,7 @@ export async function captureCard({
 			},
 			`data:image/png;base64,${master.toString('base64')}`,
 		);
+		await exportPage.close();
 		await settleRequests();
 		if (failures.length)
 			throw new Error(`Capture failed:\n${failures.join('\n')}`);
