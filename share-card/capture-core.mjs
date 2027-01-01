@@ -113,19 +113,19 @@ export async function captureCard({
 		const page = await context.newPage();
 		const failures = [];
 		const pending = new Set();
-		page.on('request', (request) => {
+		context.on('request', (request) => {
 			pending.add(request);
 			if (new URL(request.url()).origin !== base.origin)
 				failures.push(
 					`External requests are not allowed: ${request.url()}`,
 				);
 		});
-		page.on('requestfinished', (request) => pending.delete(request));
-		page.on('pageerror', (error) => failures.push(error.message));
-		page.on('console', (message) => {
+		context.on('requestfinished', (request) => pending.delete(request));
+		context.on('weberror', (error) => failures.push(error.error().message));
+		context.on('console', (message) => {
 			if (message.type() === 'error') failures.push(message.text());
 		});
-		page.on('requestfailed', (request) => {
+		context.on('requestfailed', (request) => {
 			pending.delete(request);
 			failures.push(`${request.url()}: ${request.failure()?.errorText}`);
 		});
@@ -139,7 +139,7 @@ export async function captureCard({
 							() =>
 								reject(
 									new Error(
-										`${label} timed out after 10000 ms.`,
+										`Timed out during ${label} after 10000 ms.`,
 									),
 								),
 							10_000,
@@ -167,8 +167,8 @@ export async function captureCard({
 				await new Promise((resolve, reject) => {
 					const cleanup = () => {
 						clearTimeout(timer);
-						page.off('requestfinished', settled);
-						page.off('requestfailed', settled);
+						context.off('requestfinished', settled);
+						context.off('requestfailed', settled);
 					};
 					const settled = () => {
 						cleanup();
@@ -178,8 +178,8 @@ export async function captureCard({
 						cleanup();
 						reject(timeoutError());
 					}, remaining);
-					page.once('requestfinished', settled);
-					page.once('requestfailed', settled);
+					context.once('requestfinished', settled);
+					context.once('requestfailed', settled);
 				});
 			}
 		}
@@ -187,7 +187,7 @@ export async function captureCard({
 			if (response.status() >= 400)
 				failures.push(`HTTP ${response.status()}: ${response.url()}`);
 		});
-		await page.route('**/*', async (route) => {
+		await context.route('**/*', async (route) => {
 			if (new URL(route.request().url()).origin !== base.origin) {
 				failures.push(
 					`External requests are not allowed: ${route.request().url()}`,
@@ -196,10 +196,12 @@ export async function captureCard({
 			}
 			let response;
 			try {
-				response = await route.fetch({
-					maxRedirects: 0,
-					timeout: 10_000,
-				});
+				response = await withinDeadline('Request', () =>
+					route.fetch({
+						maxRedirects: 0,
+						timeout: 0,
+					}),
+				);
 			} catch (cause) {
 				failures.push(
 					`Request failed: ${route.request().url()}: ${cause.message}`,

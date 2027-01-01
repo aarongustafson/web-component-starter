@@ -183,6 +183,47 @@ test('rejects redirects before contacting another origin', async () => {
 	}
 });
 
+test('rejects an initial popup redirect before contacting another origin', async () => {
+	let externalRequests = 0;
+	const external = await fixture('', (request, response) => {
+		externalRequests++;
+		response.end('External response');
+		return true;
+	});
+	let notifyRequest;
+	const started = new Promise((resolve) => {
+		notifyRequest = resolve;
+	});
+	const destination = `${external.options.baseURL}/redirected`;
+	const card = await fixture('', (request, response) => {
+		if (request.url !== '/popup') return false;
+		response.writeHead(302, { location: destination });
+		response.end();
+		notifyRequest();
+		return true;
+	});
+	try {
+		await expect(
+			captureCard({
+				...card.options,
+				setup: async (page) => {
+					await page.evaluate(() => {
+						window.open('/popup');
+					});
+					await started;
+				},
+			}),
+		).rejects.toThrow(
+			`Redirects are not allowed: ${card.options.baseURL}/popup -> ${destination}`,
+		);
+		expect(externalRequests).toBe(0);
+		expect(await readdir(card.directory)).toEqual([]);
+	} finally {
+		await card.close();
+		await external.close();
+	}
+});
+
 test('bounds navigation and identifies the unfinished stylesheet', async () => {
 	test.setTimeout(20_000);
 	const card = await fixture(
