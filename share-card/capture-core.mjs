@@ -183,7 +183,7 @@ export async function captureCard({
 				});
 			}
 		}
-		page.on('response', (response) => {
+		context.on('response', (response) => {
 			if (response.status() >= 400)
 				failures.push(`HTTP ${response.status()}: ${response.url()}`);
 		});

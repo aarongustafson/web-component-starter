@@ -224,6 +224,37 @@ test('rejects an initial popup redirect before contacting another origin', async
 	}
 });
 
+for (const status of [404, 500]) {
+	test(`rejects popup HTTP ${status} without relying on console messages`, async () => {
+		const card = await fixture('', (request, response) => {
+			if (request.url !== '/popup') return false;
+			response.writeHead(status, { 'content-type': 'text/html' });
+			response.end('<!doctype html><title>Failed popup</title>');
+			return true;
+		});
+		try {
+			await expect(
+				captureCard({
+					...card.options,
+					setup: async (page) => {
+						// Exercise the HTTP guard independently of browser console noise.
+						page.context().removeAllListeners('console');
+						const opened = page.waitForEvent('popup');
+						await page.evaluate(() => {
+							window.open('/popup');
+						});
+						const popup = await opened;
+						await popup.waitForLoadState();
+					},
+				}),
+			).rejects.toThrow(`HTTP ${status}: ${card.options.baseURL}/popup`);
+			expect(await readdir(card.directory)).toEqual([]);
+		} finally {
+			await card.close();
+		}
+	});
+}
+
 test('bounds navigation and identifies the unfinished stylesheet', async () => {
 	test.setTimeout(20_000);
 	const card = await fixture(
