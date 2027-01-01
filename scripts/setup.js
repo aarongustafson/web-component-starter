@@ -126,6 +126,7 @@ async function main() {
 		'.github/workflows/pages.yml',
 		'CONTRIBUTING.md',
 		'WEB-COMPONENTS-BEST-PRACTICES.md',
+		'share-card/README.md',
 	];
 	const examplesDirectory = join(projectRoot, 'examples');
 	function exampleFiles(directory) {
