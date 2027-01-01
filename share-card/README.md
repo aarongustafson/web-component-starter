@@ -68,6 +68,13 @@ page origin so local sockets still work when HTTP responses are intercepted.
 All HTTP redirects are refused before following them, including same-origin
 redirects. Use direct local URLs for the page and its assets.
 
+Dedicated and shared workers aren't supported during capture. The runner adds
+a separate `worker-src 'none'` Content Security Policy alongside any authored
+policy; worker creation fails the capture before worker scripts or sockets can
+run. Service workers are also disabled. Page and popup WebSockets still support
+same-origin connections. This restriction applies only to capture, not the
+component's production behavior.
+
 The pointer starts in an empty margin before `setup`. Setup may move it to
 establish a hover-dependent state; the runner won't move it away afterward.
 

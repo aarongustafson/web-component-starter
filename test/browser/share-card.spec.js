@@ -22,12 +22,13 @@ test.skip(
 	'The share-card exporter deliberately uses Chromium.',
 );
 
-async function fixture(body, respond = () => false) {
+async function fixture(body, respond = () => false, headers = {}) {
 	const directory = await mkdtemp(join(tmpdir(), 'share card exports-'));
 	const server = createServer((request, response) => {
 		if (respond(request, response)) return;
 		response.writeHead(request.url === '/missing.png' ? 404 : 200, {
 			'content-type': 'text/html',
+			...headers,
 		});
 		response.end(`<!doctype html><html lang="en"><title>Card fixture</title>
 			<link rel="icon" href="data:,">
@@ -145,6 +146,109 @@ test('preserves same-origin WebSocket messages during setup', async () => {
 		await card.close();
 	}
 });
+
+for (const kind of ['dedicated', 'shared']) {
+	for (const external of [false, true]) {
+		test(`${kind} workers are refused before ${external ? 'external' : 'same-origin'} WebSockets connect`, async () => {
+			const card = await fixture(
+				'',
+				(request, response) => {
+					if (request.url !== '/worker.js') return false;
+					response.writeHead(200, {
+						'content-type': 'text/javascript',
+					});
+					response.end(`
+					function connect(port) {
+						port.onmessage = ({ data }) => {
+							const socket = new WebSocket(data);
+							socket.onmessage = (event) => {
+								port.postMessage(event.data);
+								socket.close();
+							};
+							socket.onerror = () => port.postMessage('error');
+							socket.onclose = () => port.postMessage('closed');
+						};
+						port.start?.();
+					}
+					if ('onconnect' in self)
+						self.onconnect = (event) => connect(event.ports[0]);
+					else connect(self);
+				`);
+					return true;
+				},
+				{ 'content-security-policy': "worker-src 'self'" },
+			);
+			const endpoint = external ? await fixture('') : card;
+			const sockets = new Set();
+			let connections = 0;
+			endpoint.server.on('upgrade', (request, socket) => {
+				connections++;
+				sockets.add(socket);
+				socket.on('close', () => sockets.delete(socket));
+				const accept = createHash('sha1')
+					.update(
+						`${request.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`,
+					)
+					.digest('base64');
+				socket.write(
+					`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
+				);
+				socket.once('data', () => socket.end(Buffer.from([0x88, 0])));
+				socket.write(Buffer.from([0x81, 5, ...Buffer.from('ready')]));
+			});
+			try {
+				const url = `${endpoint.options.baseURL.replace('http:', 'ws:')}/stream`;
+				const capture = captureCard({
+					...card.options,
+					setup: async (page) => {
+						const message = await page.evaluate(
+							async ({ kind, url }) => {
+								const worker =
+									kind === 'shared'
+										? new SharedWorker('/worker.js')
+										: new Worker('/worker.js');
+								const port = worker.port ?? worker;
+								let timer;
+								try {
+									return await new Promise(
+										(resolve, reject) => {
+											timer = setTimeout(
+												() =>
+													reject(
+														new Error(
+															'Worker socket did not settle.',
+														),
+													),
+												5000,
+											);
+											worker.onerror = (event) =>
+												resolve(event.message);
+											port.onmessage = (event) =>
+												resolve(event.data);
+											port.start?.();
+											port.postMessage(url);
+										},
+									);
+								} finally {
+									clearTimeout(timer);
+								}
+							},
+							{ kind, url },
+						);
+						expect(message).not.toBe('ready');
+					},
+				});
+				await expect(capture).rejects.toThrow(/worker-src 'none'/);
+				expect(connections).toBe(0);
+				expect(await readdir(card.directory)).toEqual([]);
+			} finally {
+				for (const socket of sockets) socket.destroy();
+				await card.close();
+				if (external) await endpoint.close();
+			}
+		});
+	}
+}
 
 test('rejects redirects before contacting another origin', async () => {
 	let externalRequests = 0;

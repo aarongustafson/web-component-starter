@@ -230,7 +230,12 @@ export async function captureCard({
 					);
 					return await route.abort();
 				}
-				return await route.fulfill({ response });
+				const headers = response.headers();
+				const policy = headers['content-security-policy'];
+				headers['content-security-policy'] = policy
+					? `${policy}, worker-src 'none'`
+					: "worker-src 'none'";
+				return await route.fulfill({ response, headers });
 			} finally {
 				await response.dispose();
 			}
