@@ -60,13 +60,29 @@ fonts, image decoding, overflow, console errors, page exceptions, HTTP errors,
 and failed or external requests. Component readiness and state assertions stay
 in the local `setup` function.
 
-Image checks include nested open shadow roots. Content inside closed shadow
+External HTTP and WebSocket connections are blocked. Same-origin WebSockets
+pass through to the local server; `setup` must assert the required state for
+ongoing local connections.
+The fresh Chromium context grants local-network access only to the loopback
+page origin so local sockets still work when HTTP responses are intercepted.
+All HTTP redirects are refused before following them, including same-origin
+redirects. Use direct local URLs for the page and its assets.
+
+The pointer starts in an empty margin before `setup`. Setup may move it to
+establish a hover-dependent state; the runner won't move it away afterward.
+
+Image checks cover visible, in-viewport images, including nested open shadow
+roots; hidden and off-canvas images aren't decoded. Content inside closed shadow
 roots still needs component-owned readiness assertions. Requests already
 started by loading or setup must settle before capture, with another check
 before export. Each settling check has a 10-second limit and reports the
 pending URLs on timeout; failed checks leave existing image exports untouched.
 This doesn’t wait for arbitrary future timers or replace meaningful setup
 assertions.
+
+Navigation, font readiness, and image decoding also have 10-second deadlines.
+Navigation errors report pending request URLs; decode timeouts identify the
+unfinished images. These failures preserve existing exports.
 
 Exports are staged together before replacing existing regular files. If a
 replacement fails, the runner restores the previous set. Non-file targets are

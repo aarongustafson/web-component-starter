@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import filesystem from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import {
@@ -7,6 +8,7 @@ import {
 	readFile,
 	readdir,
 	rm,
+	symlink,
 	writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -35,6 +37,7 @@ async function fixture(body, respond = () => false) {
 	await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 	return {
 		directory,
+		server,
 		options: {
 			baseURL: `http://127.0.0.1:${server.address().port}`,
 			outputDirectory: pathToFileURL(`${directory}/`),
@@ -59,9 +62,204 @@ async function fixture(body, respond = () => false) {
 	};
 }
 
+test('blocks external WebSocket connections before contacting the server', async () => {
+	const card = await fixture('');
+	const endpoint = await fixture('');
+	let connections = 0;
+	endpoint.server.on('upgrade', (request, socket) => {
+		connections++;
+		socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+	});
+	try {
+		const url = `${endpoint.options.baseURL.replace('http:', 'ws:')}/stream`;
+		await expect(
+			captureCard({
+				...card.options,
+				setup: async (page) =>
+					page.evaluate(
+						(address) =>
+							new Promise((resolve) => {
+								const socket = new WebSocket(address);
+								socket.onerror = () => resolve();
+								socket.onclose = () => resolve();
+							}),
+						url,
+					),
+			}),
+		).rejects.toThrow(`External requests are not allowed: ${url}`);
+		expect(connections).toBe(0);
+		expect(await readdir(card.directory)).toEqual([]);
+	} finally {
+		await card.close();
+		await endpoint.close();
+	}
+});
+
+test('preserves same-origin WebSocket messages during setup', async () => {
+	const card = await fixture('');
+	const sockets = new Set();
+	let connections = 0;
+	card.server.on('upgrade', (request, socket) => {
+		connections++;
+		sockets.add(socket);
+		socket.on('close', () => sockets.delete(socket));
+		const accept = createHash('sha1')
+			.update(
+				`${request.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`,
+			)
+			.digest('base64');
+		socket.write(
+			`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
+		);
+		socket.once('data', () => socket.end(Buffer.from([0x88, 0])));
+		socket.write(Buffer.from([0x81, 5, ...Buffer.from('ready')]));
+	});
+	try {
+		await captureCard({
+			...card.options,
+			setup: async (page) => {
+				const message = await page.evaluate(
+					() =>
+						new Promise((resolve) => {
+							const socket = new WebSocket(
+								`${location.origin.replace('http:', 'ws:')}/stream`,
+							);
+							socket.onmessage = (event) => {
+								resolve(event.data);
+								socket.close();
+							};
+							socket.onerror = () => resolve('error');
+						}),
+				);
+				expect(message).toBe('ready');
+			},
+		});
+		expect(connections).toBe(1);
+		expect((await readdir(card.directory)).sort()).toEqual([
+			'hero.png',
+			'hero@2x.png',
+			'preview.png',
+		]);
+	} finally {
+		for (const socket of sockets) socket.destroy();
+		await card.close();
+	}
+});
+
+test('rejects redirects before contacting another origin', async () => {
+	let externalRequests = 0;
+	const external = await fixture('', (request, response) => {
+		externalRequests++;
+		response.writeHead(200, { 'content-type': 'text/plain' });
+		response.end('External response');
+		return true;
+	});
+	const destination = `${external.options.baseURL}/redirected`;
+	const card = await fixture('', (request, response) => {
+		if (request.url !== '/redirect') return false;
+		response.writeHead(302, { location: destination });
+		response.end();
+		return true;
+	});
+	try {
+		await expect(
+			captureCard({
+				...card.options,
+				setup: async (page) =>
+					page.evaluate(async () => {
+						await fetch('/redirect', { mode: 'no-cors' }).catch(
+							() => {},
+						);
+					}),
+			}),
+		).rejects.toThrow(
+			`Redirects are not allowed: ${card.options.baseURL}/redirect -> ${destination}`,
+		);
+		expect(externalRequests).toBe(0);
+		expect(await readdir(card.directory)).toEqual([]);
+	} finally {
+		await card.close();
+		await external.close();
+	}
+});
+
+test('bounds navigation and identifies the unfinished stylesheet', async () => {
+	test.setTimeout(20_000);
+	const card = await fixture(
+		'<link rel="stylesheet" href="/unfinished.css">',
+		(request) => request.url === '/unfinished.css',
+	);
+	const started = Date.now();
+	try {
+		await expect(
+			captureCard({ ...card.options, setup: async () => {} }),
+		).rejects.toThrow(/Navigation[\s\S]*10000[\s\S]*unfinished\.css/);
+		expect(Date.now() - started).toBeLessThan(15_000);
+		expect(await readdir(card.directory)).toEqual([]);
+	} finally {
+		await card.close();
+	}
+});
+
+test('ignores hidden lazy images that are not used in the artwork', async () => {
+	const card = await fixture(
+		'<img hidden loading="lazy" src="/unused.png" alt="Unused">',
+	);
+	try {
+		await captureCard({ ...card.options, setup: async () => {} });
+		expect((await readdir(card.directory)).length).toBe(3);
+	} finally {
+		await card.close();
+	}
+});
+
+test('bounds visible image decoding and identifies the unfinished image', async () => {
+	test.setTimeout(20_000);
+	const card = await fixture(
+		`<img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/%3E" alt="Example">
+		<script>HTMLImageElement.prototype.decode = () => new Promise(() => {});</script>`,
+	);
+	const started = Date.now();
+	try {
+		await expect(
+			captureCard({ ...card.options, setup: async () => {} }),
+		).rejects.toThrow(/Image decoding[\s\S]*10000[\s\S]*data:image\/svg/);
+		expect(Date.now() - started).toBeLessThan(15_000);
+		expect(await readdir(card.directory)).toEqual([]);
+	} finally {
+		await card.close();
+	}
+});
+
+test('preserves the hover state asserted by setup through the screenshot', async () => {
+	const card = await fixture(
+		`<style>#trigger{position:absolute;left:200px;top:200px;width:200px;height:80px}
+		#detail{display:none}#trigger:hover #detail{display:block}</style>
+		<div id="trigger">Details<span id="detail">Expanded details</span></div>`,
+	);
+	try {
+		await captureCard({
+			...card.options,
+			setup: async (page) => {
+				await page.locator('#trigger').hover();
+				await expect(page.locator('#detail')).toBeVisible();
+				const screenshot = page.screenshot.bind(page);
+				page.screenshot = async (...args) => {
+					await expect(page.locator('#detail')).toBeVisible();
+					return screenshot(...args);
+				};
+			},
+		});
+	} finally {
+		await card.close();
+	}
+});
+
 test('exports a real interacted state at all three required sizes', async () => {
 	const card = await fixture('<label>Title <input></label>');
 	try {
+		for (const name of ['hero@2x.png', 'hero.png', 'preview.png'])
+			await writeFile(join(card.directory, name), `Previous ${name}`);
 		const result = await captureCard(card.options);
 		expect(result.altText).toBe(card.options.altText);
 		for (const [name, width, height] of [
@@ -76,6 +274,75 @@ test('exports a real interacted state at all three required sizes', async () => 
 				expect(bytes.length).toBeLessThan(1_000_000);
 		}
 	} finally {
+		await card.close();
+	}
+});
+
+test('rejects a symlink export without changing its target or existing exports', async () => {
+	const card = await fixture('<label>Title <input></label>');
+	try {
+		await writeFile(join(card.directory, 'hero@2x.png'), 'Previous master');
+		await writeFile(join(card.directory, 'outside.txt'), 'Keep target');
+		await symlink('outside.txt', join(card.directory, 'hero.png'));
+		await expect(captureCard(card.options)).rejects.toThrow(
+			/Export target must be a regular file/,
+		);
+		expect(
+			await readFile(join(card.directory, 'hero@2x.png'), 'utf8'),
+		).toBe('Previous master');
+		expect(
+			await readFile(join(card.directory, 'outside.txt'), 'utf8'),
+		).toBe('Keep target');
+		expect((await readdir(card.directory)).sort()).toEqual([
+			'hero.png',
+			'hero@2x.png',
+			'outside.txt',
+		]);
+	} finally {
+		await card.close();
+	}
+});
+
+test('retains recoverable backups when replacement and rollback both fail', async () => {
+	const card = await fixture('<label>Title <input></label>');
+	const originalRename = filesystem.rename;
+	try {
+		for (const name of ['hero@2x.png', 'hero.png', 'preview.png'])
+			await writeFile(join(card.directory, name), `Previous ${name}`);
+		filesystem.rename = async (source, destination) => {
+			if (
+				(source.href.endsWith('/preview.png') &&
+					destination.href ===
+						pathToFileURL(join(card.directory, 'preview.png'))
+							.href) ||
+				source.href.endsWith('/hero.png.previous')
+			)
+				throw new Error('Injected replacement or rollback failure');
+			return originalRename(source, destination);
+		};
+		syncBuiltinESMExports();
+		await expect(captureCard(card.options)).rejects.toThrow(
+			/rollback was incomplete\. Recovery files remain at/,
+		);
+		const recovery = (await readdir(card.directory)).find((name) =>
+			name.startsWith('.capture-'),
+		);
+		expect(recovery).toBeTruthy();
+		expect(
+			await readFile(
+				join(card.directory, recovery, 'hero.png.previous'),
+				'utf8',
+			),
+		).toBe('Previous hero.png');
+		expect(
+			await readFile(join(card.directory, 'hero@2x.png'), 'utf8'),
+		).toBe('Previous hero@2x.png');
+		expect(
+			await readFile(join(card.directory, 'preview.png'), 'utf8'),
+		).toBe('Previous preview.png');
+	} finally {
+		filesystem.rename = originalRename;
+		syncBuiltinESMExports();
 		await card.close();
 	}
 });
