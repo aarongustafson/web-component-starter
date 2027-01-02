@@ -75,8 +75,10 @@ own rule. Make focus styles overridable by authors through ordinary CSS, without
 requiring `!important`; document any public custom properties or parts. Test
 the actual indicator, including contrast and clipping, in light and dark
 themes, forced colors, and supported browsers. `auto` can render differently
-across browsers, and `Highlight` isn’t necessarily the native focus-ring color.
-Don’t remove a native ring unless its replacement remains visible.
+across browsers and can ignore an author’s color-only override; authors may need
+to set a style such as `solid` as well. `Highlight` isn’t necessarily the native
+focus-ring color. Don’t remove a native ring unless its replacement remains
+visible.
 
 ### Plan connection and cleanup together
 
