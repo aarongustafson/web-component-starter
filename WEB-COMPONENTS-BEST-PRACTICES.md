@@ -45,6 +45,41 @@ style nodes, but measure the benefit before migrating. Shared mutations affect
 every adopter, and constructed stylesheets can only be adopted within their
 creating document. Don’t copy arbitrary document stylesheets into a shadow root.
 
+### Show focus without taking away author control
+
+Prefer the browser’s native focus indicator. When a component must replace it,
+put a visible indicator around the focused control or handle with
+`:focus-visible`. Use an `auto` outline with a 5px width and 2px offset as a
+starting point. Use the `Highlight` system color, and prefer
+`-webkit-focus-ring-color` where the browser supports it:
+
+```css
+.control {
+  --component-focus-color: Highlight;
+}
+
+@supports (outline-color: -webkit-focus-ring-color) {
+  .control {
+    --component-focus-color: -webkit-focus-ring-color;
+  }
+}
+
+.control:focus-visible {
+  outline: 5px auto var(--component-focus-color);
+  outline-offset: 2px;
+}
+```
+
+For browser-specific slider thumbs, keep each pseudo-element selector in its
+own rule. Make focus styles overridable by authors through ordinary CSS, without
+requiring `!important`; document any public custom properties or parts. Test
+the actual indicator, including contrast and clipping, in light and dark
+themes, forced colors, and supported browsers. `auto` can render differently
+across browsers and can ignore an author’s color-only override; authors may need
+to set a style such as `solid` as well. `Highlight` isn’t necessarily the native
+focus-ring color. Don’t remove a native ring unless its replacement remains
+visible.
+
 ### Plan connection and cleanup together
 
 The starter performs synchronous property upgrade and initialization. It installs
